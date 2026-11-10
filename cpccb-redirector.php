@@ -1,11 +1,11 @@
 <?php
 /*
  * Plugin Name: Cart Conversion Boost
- * Description: Create a bridge between your Thrive Themes, Elementor or Kit (ConvertKit) opt-in forms & ThriveCart. Pre-fill your payment page with name and email address. Convert more sales.
+ * Description: Create a bridge between your opt-in forms (Thrive Themes, Elementor, Kit, Flodesk and more) & ThriveCart. Pre-fill your payment page with name and email address. Convert more sales.
  * Author: Cart Conversion Boost
  * Author URI: https://cartconversionboost.com/about/
  * Plugin URI: https://cartconversionboost.com
- * Version: 0.0.5
+ * Version: 0.0.7
  * License: GPLv2 or later
  * License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  * Requires PHP: 8.0

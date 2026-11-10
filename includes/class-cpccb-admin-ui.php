@@ -361,8 +361,9 @@ class CPCCB_Admin_UI
                         <th scope="row">Other opt-in forms</th>
                         <td>
                             <div style="padding: 12px 15px; background: #f0f6fc; border-left: 4px solid #0073aa; max-width: 640px; font-size: 13.5px; line-height: 1.6;">
-                                <b>MailerLite, Mailchimp, Contact Form 7, WPForms, Fluent Forms and other forms on your page:</b><br>
+                                <b>Flodesk, MailerLite, Mailchimp, Brevo, HubSpot, Contact Form 7, WPForms, Fluent Forms, Gravity Forms, Divi and any other form on your page:</b><br>
                                 Set the form to send people to your Cart Conversion Boost URL after they sign up. Cart Conversion Boost reads the name and email as the form is sent, keeps them in the visitor's browser, and the checkout arrives pre-filled. This works for forms that sit on your page; a form shown inside a frame from another website cannot be read.<br><br>
+                                <b>Flodesk:</b> in the form's settings choose On success, then Redirect, and paste your Cart Conversion Boost URL. Keep the boxes labelled (for example "First name" and "Email"): Cart Conversion Boost finds them by their labels.<br><br>
                                 <b>Mailchimp:</b> its standard embed code opens a new tab when the form is sent. That is fine - Cart Conversion Boost passes the name and email across to the new tab, so the checkout there is pre-filled too.<br><br>
                                 <b>ConvertBox:</b> in the box's Actions, redirect to your Cart Conversion Boost URL and turn on passing the form fields in the URL, with the names <code>email</code> and <code>name</code> (or <code>first_name</code> and <code>last_name</code>).
                             </div>

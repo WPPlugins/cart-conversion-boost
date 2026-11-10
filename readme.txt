@@ -4,12 +4,12 @@ Tags: thrivecart, thrive themes, kit, convertkit, elementor
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 0.0.5
+Stable tag: 0.0.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Author URL: https://Cartconversionboost.com/about/
 
-Capture the lead pre-cart. Follow up on cart abandons. Pre-fill your ThriveCart checkout with name & email. Make more sales. Thrive, Kit, or Elementor
+Recover the 70.2% who never buy. Capture every ThriveCart checkout visitor before they disappear and remove the friction of typing their details twice
 
 == Description ==
 
@@ -18,7 +18,7 @@ Capture the lead pre-cart. Follow up on cart abandons. Pre-fill your ThriveCart 
 * **Thrive Themes** opt-in forms (Thrive Architect and Thrive Leads, including 2-step lightbox opt-ins)
 * **Kit (formerly ConvertKit)** forms on your WordPress site (Kit's embedded forms, the Kit plugin's Form block, and the Kit plugin's Form Builder block)
 * **Elementor Pro** forms and popups
-* **Other opt-in forms on your page** (MailerLite, Mailchimp, Contact Form 7, WPForms and others) that send people to your CartConversionBoost URL
+* **Any other opt-in form or page builder** - Flodesk, MailerLite, Mailchimp, Brevo, HubSpot, Contact Form 7, WPForms, Fluent Forms, Gravity Forms, Divi, Beaver Builder, Bricks and hand-written HTML forms - as long as the form sits on your page (not inside an iframe) and sends people to your CartConversionBoost URL
 
 Take the customer details before they get to the shopping cart, so you can follow up, and convert more to completed sale, in case of cart abandonment.
 
@@ -103,7 +103,7 @@ On the ThriveCart side, whether your checkout shows one "full name" box or separ
 ### Key Features ###
 
 * Automatically pass name and email to ThriveCart
-* Works with Thrive Themes opt-in forms and Kit (ConvertKit) forms
+* Works with Thrive Themes, Kit (ConvertKit), Elementor, Flodesk and any other opt-in form or page builder on your page
 * Handles full name, first name and last name fields
 * Works with ThriveCart hosted, embedded and popup checkouts
 * Lightweight and fast
@@ -191,7 +191,7 @@ See the installation video at https://cartconversionboost.com/how-to-use-thrive-
 
 **Elementor Pro form:** in the form's Actions After Submit, add Redirect and paste your CartConversionBoost URL. The name and email are added automatically.
 
-**Other opt-in forms on your page** (MailerLite, Mailchimp, Contact Form 7, WPForms and others): set the form to send people to your CartConversionBoost URL after they sign up. Mailchimp's standard embed code opens a new tab - that works too: the name and email are passed across to the new tab. ConvertBox: redirect to your CartConversionBoost URL with the form fields passed in the URL as email and name.
+**Other opt-in forms on your page** (Flodesk, MailerLite, Mailchimp, Brevo, HubSpot, Contact Form 7, WPForms, Fluent Forms, Gravity Forms, Divi and others): set the form to send people to your CartConversionBoost URL after they sign up. Flodesk: in the form's settings choose On success > Redirect and paste your CartConversionBoost URL. The plugin finds the name and email boxes by their labels, so keep labels such as "First name" and "Email". Forms shown inside an iframe (for example Typeform, Jotform or Google Forms) cannot be read by any plugin on your page, so they are not supported. Mailchimp's standard embed code opens a new tab - that works too: the name and email are passed across to the new tab. ConvertBox: redirect to your CartConversionBoost URL with the form fields passed in the URL as email and name.
 
 **3-step funnel (opt-in, then sales page, then checkout):**
 
@@ -210,6 +210,14 @@ Then use it the same way for all three: save the product, copy its CartConversio
 Kit-hosted landing pages (on Kit's own domain) are not supported, because the plugin can only run on your own WordPress site. Put the Kit form on a page on your site instead.
 
 == Frequently Asked Questions ==
+
+= Does it work with my form builder? =
+
+Almost certainly. The plugin reads the name and email boxes of any opt-in form on your page, whichever tool made it: Thrive, Kit, Elementor, Flodesk, MailerLite, Mailchimp, Brevo, HubSpot, Contact Form 7, WPForms, Fluent Forms, Gravity Forms, Divi, Beaver Builder, Bricks or your own HTML. It finds the boxes by their names, browser hints or the labels your visitors see, and it never touches hidden anti-spam boxes. The exception is a form shown inside an iframe (Typeform, Jotform, Google Forms): no plugin can read those. Silent opt-in (skipping the Buy-button pop-up) works with Thrive Architect, Thrive Leads, Kit and Elementor Pro pop-ups.
+
+= An Elementor form says my submission "seems like spam". Is that Cart Conversion Boost? =
+
+No. That message comes from Akismet, the spam filter that Elementor Pro forms use when the Akismet plugin is active on your site. Cart Conversion Boost never blocks or rejects a form. If real sign-ups are being turned away, open the form in Elementor, go to Content > Akismet Spam Protection, and switch it off for that form (or add another spam check, such as Elementor's honeypot field).
 
 = Does this plugin require ThriveCart? =
 
@@ -246,6 +254,17 @@ Cart Conversion Boost is an independent plugin and is not affiliated with or end
 
 == Changelog ==
 
+= 0.0.7 =
+* New: works with any opt-in form or page builder whose form sits on your page, including Flodesk, Brevo, HubSpot, Fluent Forms, Gravity Forms, Divi, Beaver Builder, Bricks and hand-written HTML forms, as well as the tools already supported. The name and email boxes are found by their names, browser hints or the labels your visitors see, so forms with coded box names (Flodesk scrambles its box names) work too.
+* New: opt-in pre-fill now fills any opt-in form on the page for a visitor you already know, not only Thrive, Kit and Elementor forms. It never overwrites anything the visitor has typed and never fills login, search, comment or checkout forms.
+* New: page builders that build forms without a <form> tag (such as Divi's Email Optin) are read when the visitor clicks the button.
+* Improved: hidden anti-spam (honeypot) boxes are never read or filled.
+* Tested with WordPress 7.1.
+
+= 0.0.6 =
+* Fix: Silent opt-in now works with Kit's current forms (version 5). Kit no longer puts a form's redirect setting on the page, so the plugin now reads it from the form's own Kit script, in the background, for visitors you already know. Older Kit forms work as before.
+* Fix: opt-in pre-fill now fills embedded (inline) Kit forms. Kit adds these to the page a moment after it loads, so they were missed; the plugin now fills any opt-in form as it appears, and never overwrites anything the visitor has typed.
+
 = 0.0.5 =
 * New: works with Elementor. Elementor Pro forms set to Redirect to your Cart Conversion Boost URL pre-fill the checkout (no shortcodes needed), Elementor opt-in forms are pre-filled for visitors you already know, and Silent opt-in works with an Elementor Pro popup opened by a button.
 * New: other opt-in forms on your page (MailerLite, Mailchimp, Contact Form 7, WPForms and others) - the name and email are read as the form is sent, so a form that redirects to your Cart Conversion Boost URL pre-fills the checkout, even when the form opens a new tab (as Mailchimp's standard embed does). ConvertBox works by passing the form fields on its redirect.
@@ -279,6 +298,12 @@ Cart Conversion Boost is an independent plugin and is not affiliated with or end
 * Initial release
 
 == Upgrade Notice ==
+
+= 0.0.7 =
+Now works with any opt-in form or page builder on your page, including Flodesk, Brevo, HubSpot, Fluent Forms, Gravity Forms and Divi.
+
+= 0.0.6 =
+Fixes Silent opt-in with Kit's current forms, and pre-fill of embedded Kit forms.
 
 = 0.0.5 =
 New: every Pro feature for one product (Sitewide Identity Persistence, opt-in pre-fill, embedded checkouts), plus Silent opt-in - visitors you already know skip the Buy-button pop-up and go straight to the pre-filled checkout.

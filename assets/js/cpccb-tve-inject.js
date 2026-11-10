@@ -212,6 +212,42 @@
      * last-name boxes the last name, full-name boxes the full name.
      * Never overwrites anything the visitor has typed.
      * ------------------------------------------------------------------ */
+    /* ------------------------------------------------------------------
+     * Finding the name and email boxes in any opt-in form.
+     *
+     * Works with any form or site builder that puts its form in the page
+     * itself (not inside an iframe): Thrive, Kit, Elementor, Divi, Flodesk,
+     * MailerLite, Mailchimp, Contact Form 7, WPForms, Fluent Forms, Gravity
+     * Forms, Brevo, Beaver Builder, Bricks, Squarespace-style embeds and
+     * hand-written HTML. Boxes are found, in this order, by:
+     *   1. the names the well-known tools use,
+     *   2. the browser hints (type="email", autocomplete="given-name" ...),
+     *   3. the box's name or id ("your-email", "fname", "input_3_1" + label ...),
+     *   4. the words the visitor sees: label, placeholder or aria-label.
+     * Bot-trap boxes (hidden "honeypot" boxes) are never read or filled.
+     * ------------------------------------------------------------------ */
+    var LAST_FIELD = 'input[name="last_name"], input[data-field="last_name"], input[name="fields[last_name]"], input[name="convertkit[custom_fields][last_name]"], input[name="form_fields[last_name]"], input[name="form_fields[lastname]"], input[name="form_fields[lname]"], input[name="LNAME"], input[name="lastName"], input[name$="[last]"], input[autocomplete~="family-name"]';
+    var FIRST_FIELD = 'input[name="first_name"], input[data-field="first_name"], input[name="fields[first_name]"], input[name="convertkit[first_name]"], input[name="form_fields[first_name]"], input[name="form_fields[firstname]"], input[name="form_fields[fname]"], input[name="FNAME"], input[name="firstName"], input[name$="[first]"], input[autocomplete~="given-name"]';
+    var THRIVE_NAME_FIELD = 'input[data-field="name"], input[name="name"], input[name="form_fields[name]"], input[name="form_fields[full_name]"], input[name="form_fields[fullname]"], input[name="fields[name]"], input[name="your-name"], input[autocomplete="name"]';
+    var EMAIL_FIELD = 'input[data-field="email"], input[name="email"], input[name="email_address"], input[name="convertkit[email]"], input[name="form_fields[email]"], input[name="EMAIL"], input[name="your-email"], input[type="email"], input[autocomplete~="email"]';
+
+    // Words the visitor sees next to a box.
+    var LABEL_EMAIL = /\be-?mail\b|\bcourriel\b|\bcorreo\b/i;
+    var LABEL_FIRST = /^\s*(your\s+|enter\s+(your\s+)?)?(first|given|fore)(\s*-?\s*name\b|\s*\*?\s*:?\s*$)|\bfirst\s*name\b|\bvorname\b|\bpr[eé]nom\b/i;
+    var LABEL_LAST  = /^\s*(your\s+|enter\s+(your\s+)?)?(last|family|sur)(\s*-?\s*name\b|\s*\*?\s*:?\s*$)|\blast\s*name\b|\bsurname\b|\bnachname\b|\bnom\s+de\s+famille\b|\bapellidos?\b/i;
+    var LABEL_FULL  = /^\s*(your\s+|enter\s+(your\s+)?)?(full\s+)?name\s*\*?\s*:?\s*$|\bfull\s+name\b|^\s*(your\s+)?name\s*\(/i;
+    // Names that look like a name box but are not the person's name.
+    var NOT_PERSON = /(^|[^a-z])(company|business|organi[sz]ation|user|login|domain|website|shop|store|brand|pet|child|kid|baby|card|bank|street|city|town|event|product|team|nick)/i;
+
+    // A box's name or id.
+    var ID_EMAIL = /(^|[^a-z0-9])e-?mail|email([^a-z]|$)/i;
+    var ID_FIRST = /(^|[^a-z])(first[-_ ]?name|firstname|fname|f_name|given[-_ ]?name|first)([^a-z]|$)/i;
+    var ID_LAST  = /(^|[^a-z])(last[-_ ]?name|lastname|lname|l_name|surname|family[-_ ]?name|last)([^a-z]|$)/i;
+    var ID_FULL  = /(^|[^a-z])(full[-_ ]?name|fullname|your[-_]name|name)([^a-z]|$)/i;
+
+    // Boxes and areas that are bot traps.
+    var TRAP = '.gform_validation_container, .wpforms-field-hp, [class*="honeypot" i], [id*="honeypot" i], [name*="honeypot" i], [class*="hp-field" i], .ak_hp_textarea, [aria-hidden="true"], .ff-el-hp, .fluentform-hp';
+
     function setVal(input, val) {
         if (!input || !val || input.value) return;
         input.value = val;
@@ -221,73 +257,177 @@
         } catch (e) {}
     }
 
-    var LAST_FIELD = 'input[name="last_name"], input[data-field="last_name"], input[name="fields[last_name]"], input[name="convertkit[custom_fields][last_name]"], input[name="form_fields[last_name]"], input[name="form_fields[lastname]"], input[name="form_fields[lname]"], input[name="LNAME"], input[name="lastName"], input[name$="[last]"], input[name*="surname" i], input[data-field*="surname" i]';
-    var FIRST_FIELD = 'input[name="first_name"], input[data-field="first_name"], input[name="fields[first_name]"], input[name="convertkit[first_name]"], input[name="form_fields[first_name]"], input[name="form_fields[firstname]"], input[name="form_fields[fname]"], input[name="FNAME"], input[name="firstName"], input[name$="[first]"]';
-    var THRIVE_NAME_FIELD = 'input[data-field="name"], input[name="name"], input[name="form_fields[name]"], input[name="form_fields[full_name]"], input[name="form_fields[fullname]"], input[name="fields[name]"]';
-    var EMAIL_FIELD = 'input[data-field="email"], input[name="email"], input[name="email_address"], input[name="convertkit[email]"], input[name="form_fields[email]"], input[type="email"]';
-
-    /* Name boxes found by their label or placeholder, for forms whose boxes have no telling name
-       (Elementor, for example, gives a new box an id such as field_a1b2c3d). */
-    var LABEL_FIRST = /^\s*(your\s+)?(first|given)(\s*name\b|\s*\*?\s*:?\s*$)/i;
-    var LABEL_LAST  = /^\s*(your\s+)?(last|family|sur)(\s*name\b|\s*\*?\s*:?\s*$)/i;
-    var LABEL_FULL  = /^\s*(your\s+)?(full\s+)?name\s*\*?\s*:?\s*$/i;
-
-    function fieldLabel(input) {
-        var text = input.getAttribute('placeholder') || input.getAttribute('aria-label') || '';
-        if (!text && input.id) {
-            try {
-                var lab = document.querySelector('label[for="' + input.id.replace(/["\\]/g, '') + '"]');
-                if (lab) text = lab.textContent || '';
-            } catch (e) {}
+    function safeQuery(root, selector) {
+        try { return root.querySelector(selector); } catch (e) {
+            // Older browsers without the " i" attribute flag: retry without it.
+            try { return root.querySelector(selector.replace(/ i\]/g, ']')); } catch (e2) { return null; }
         }
-        return String(text).trim();
     }
 
-    function labelledField(form, re) {
-        var inputs = form.querySelectorAll('input[type="text"], input:not([type])');
-        for (var i = 0; i < inputs.length; i++) {
-            if (re.test(fieldLabel(inputs[i]))) return inputs[i];
+    function safeMatches(el, selector) {
+        try { return el.matches(selector); } catch (e) {
+            try { return el.matches(selector.replace(/ i\]/g, ']')); } catch (e2) { return false; }
+        }
+    }
+
+    function safeClosest(el, selector) {
+        try { return el.closest(selector); } catch (e) {
+            try { return el.closest(selector.replace(/ i\]/g, ']')); } catch (e2) { return null; }
+        }
+    }
+
+    function isShown(el) {
+        return !!(el && (el.offsetWidth || el.offsetHeight || (el.getClientRects && el.getClientRects().length)));
+    }
+
+    /* Text of an element, leaving out any part styled display:none. Each part's own style is used,
+       so it reads correctly even when the whole label is hidden (some tools hide the label as the
+       visitor types, and Flodesk mixes hidden letters into its labels to stop bots). */
+    function shownText(el) {
+        var out = '';
+        for (var n = el.firstChild; n; n = n.nextSibling) {
+            if (n.nodeType === 3) out += n.nodeValue;
+            else if (n.nodeType === 1 && n.tagName !== 'SCRIPT' && n.tagName !== 'STYLE' && n.tagName !== 'INPUT' && n.tagName !== 'SELECT' && n.tagName !== 'TEXTAREA') {
+                var d = '';
+                try { d = window.getComputedStyle(n).display; } catch (e) {}
+                if (d !== 'none') out += shownText(n);
+            }
+        }
+        return out;
+    }
+
+    function labelOf(input) {
+        var lab = null;
+        try {
+            if (input.labels && input.labels.length) lab = input.labels[0];
+            else if (input.id) lab = document.querySelector('label[for="' + input.id.replace(/["\\]/g, '') + '"]');
+        } catch (e) {}
+        if (!lab) {
+            // Labelled by another element
+            var by = input.getAttribute('aria-labelledby');
+            if (by) lab = document.getElementById(by.split(' ')[0]);
+        }
+        return lab ? shownText(lab).replace(/\s+/g, ' ').trim() : '';
+    }
+
+    function wordsOf(input) {
+        return [input.getAttribute('placeholder') || '', input.getAttribute('aria-label') || '', labelOf(input)];
+    }
+
+    // Text boxes a person could type a name or email into.
+    function textBoxes(root) {
+        var all = root.querySelectorAll('input');
+        var out = [];
+        for (var i = 0; i < all.length; i++) {
+            var t = (all[i].getAttribute('type') || 'text').toLowerCase();
+            if (t === 'text' || t === 'email' || t === '') out.push(all[i]);
+        }
+        return out;
+    }
+
+    // A bot trap: inside a known trap area, or hidden while the rest of its form is showing.
+    function isTrap(input, root) {
+        if (safeClosest(input, TRAP)) return true;
+        if (input.getAttribute('tabindex') === '-1' && !isShown(input)) return true;
+        return isShown(root) && !isShown(input);
+    }
+
+    function pickBox(root, known, test) {
+        var el = safeQuery(root, known);
+        if (el && !isTrap(el, root)) return el;
+        var boxes = textBoxes(root);
+        for (var i = 0; i < boxes.length; i++) {
+            if (!isTrap(boxes[i], root) && test(boxes[i])) return boxes[i];
         }
         return null;
     }
 
-    function nameFields(form) {
-        return {
-            last: safeQuery(form, LAST_FIELD) || labelledField(form, LABEL_LAST),
-            first: safeQuery(form, FIRST_FIELD) || labelledField(form, LABEL_FIRST),
-            full: safeQuery(form, THRIVE_NAME_FIELD) || labelledField(form, LABEL_FULL)
-        };
+    // anyEmail: an email box may say "Business email" or "Work email", a name box may not.
+    function anyWord(input, re, anyEmail) {
+        var w = wordsOf(input);
+        for (var i = 0; i < w.length; i++) if (w[i] && re.test(w[i]) && (anyEmail || !NOT_PERSON.test(w[i]))) return true;
+        return false;
     }
 
-    function safeQuery(form, selector) {
-        try { return form.querySelector(selector); } catch (e) {
-            // Older browsers without the " i" attribute flag: retry without it.
-            try { return form.querySelector(selector.replace(/ i\]/g, ']')); } catch (e2) { return null; }
-        }
+    function idWord(input, re, anyEmail) {
+        var s = (input.getAttribute('name') || '') + ' ' + (input.id || '');
+        return re.test(s) && (anyEmail || !NOT_PERSON.test(s));
     }
 
-    function fillForm(form, id) {
-        var f = nameFields(form);
-        setVal(safeQuery(form, EMAIL_FIELD), id.email);
+    function emailField(root) {
+        return pickBox(root, EMAIL_FIELD, function (b) {
+            return idWord(b, ID_EMAIL, true) || anyWord(b, LABEL_EMAIL, true);
+        });
+    }
+
+    function nameFields(root) {
+        var email = emailField(root);
+        var not = function (b) { return b !== email; };
+        var last = pickBox(root, LAST_FIELD, function (b) { return not(b) && (anyWord(b, LABEL_LAST) || (!anyWord(b, LABEL_FIRST) && idWord(b, ID_LAST))); });
+        var first = pickBox(root, FIRST_FIELD, function (b) { return not(b) && b !== last && (anyWord(b, LABEL_FIRST) || (!anyWord(b, LABEL_LAST) && idWord(b, ID_FIRST))); });
+        var full = pickBox(root, THRIVE_NAME_FIELD, function (b) {
+            return not(b) && b !== last && b !== first && (anyWord(b, LABEL_FULL) || (!anyWord(b, LABEL_FIRST) && !anyWord(b, LABEL_LAST) && !anyWord(b, LABEL_EMAIL) && idWord(b, ID_FULL) && !idWord(b, ID_FIRST) && !idWord(b, ID_LAST)));
+        });
+        if (full && (full === first || full === last)) full = null;
+        return { last: last, first: first, full: full, email: email };
+    }
+
+    function fillForm(root, id) {
+        var f = nameFields(root);
+        setVal(f.email, id.email);
         if (f.last) setVal(f.last, id.last);
         if (f.first) setVal(f.first, id.first);
-        if (f.full && f.full !== f.first) {
+        if (f.full) {
             // A single "name" box is a full-name box, unless the form also has a last-name box.
             setVal(f.full, f.last && !f.first ? id.first : id.full);
         }
     }
 
-    var OPTIN_FORMS = '.thrv_lead_generation form, .tve_p_lb_content form, form.formkit-form, form[data-sv-form], form[action*="kit.com/forms"], form[action*="convertkit.com/forms"], form.elementor-form';
+    /* Forms that are never opt-ins: login, sign-up, password, search, comments, shop checkout, cart. */
+    var NOT_OPTIN = 'form#commentform, form.comment-form, form[role="search"], form.search-form, form.searchform, form.woocommerce-checkout, form.checkout, form.cart, form.woocommerce-cart-form, form[action*="wp-login"], form#loginform, form.woocommerce-form-login, form.woocommerce-form-register, form.lost_reset_password, form.edd_form, form#edd_purchase_form, form#adminbarsearch';
+
+    function notOptin(root) {
+        if (!root || !root.querySelector) return true;
+        if (root.matches && safeMatches(root, NOT_OPTIN)) return true;
+        if (root.querySelector('input[type="password"], input[type="search"]')) return true;
+        if (safeClosest(root, '#wpadminbar, .woocommerce-MyAccount-content')) return true;
+        return false;
+    }
+
+    /* The form (or, for builders that use no <form> tag, the nearest block) an email box sits in. */
+    function rootOf(input) {
+        if (input.form) return input.form;
+        // The nearest block that also holds its button (a link styled as a button counts).
+        var el = input.parentElement, several = null;
+        for (var up = 0; el && el !== document.body && up < 8; up++, el = el.parentElement) {
+            if (safeQuery(el, 'button, input[type="submit"], input[type="button"], [role="button"], a[class*="button" i], a[class*="btn" i]')) return el;
+            if (!several && textBoxes(el).length > 1) several = el;
+        }
+        return several || input.parentElement;
+    }
+
+    /* Every opt-in on the page: each form or block that has an email box. */
+    function optinRoots() {
+        var roots = [];
+        var seen = function (r) { for (var j = 0; j < roots.length; j++) if (roots[j] === r) return true; return false; };
+        var forms = document.querySelectorAll('form');
+        for (var i = 0; i < forms.length; i++) {
+            if (!notOptin(forms[i]) && emailField(forms[i])) roots.push(forms[i]);
+        }
+        // Builders that use no <form> tag.
+        var loose = textBoxes(document);
+        for (var k = 0; k < loose.length; k++) {
+            if (loose[k].form) continue;
+            var r = rootOf(loose[k]);
+            if (r && !seen(r) && !notOptin(r) && emailField(r) === loose[k]) roots.push(r);
+        }
+        return roots;
+    }
 
     function fillOptins(id) {
         if (isEmpty(id)) return;
-        var forms = document.querySelectorAll(OPTIN_FORMS);
-        for (var i = 0; i < forms.length; i++) fillForm(forms[i], id);
-        // Kit plugin Form Builder blocks
-        var kitBuilder = document.querySelectorAll('input[name="convertkit[email]"]');
-        for (var k = 0; k < kitBuilder.length; k++) {
-            if (kitBuilder[k].form) fillForm(kitBuilder[k].form, id);
-        }
+        var roots = optinRoots();
+        for (var i = 0; i < roots.length; i++) fillForm(roots[i], id);
     }
 
     /* ------------------------------------------------------------------
@@ -342,19 +482,39 @@
     var current = null;
     var observing = false;
 
+    /* Does this newly added part of the page hold an opt-in form (or is it one)?
+       Kit adds its embedded (inline) forms with its own script, after the page has
+       loaded, so they are not there yet when we first fill the page. */
+    function holdsOptin(node) {
+        try {
+            if (node.tagName === 'INPUT' || node.tagName === 'FORM') return true;
+            return !!(node.querySelector && node.querySelector('input'));
+        } catch (e) {
+            return false;
+        }
+    }
+
     function observe() {
         if (observing || !window.MutationObserver || !document.body) return;
         observing = true;
+        var fillQueued = false;
         new MutationObserver(function (mutations) {
-            if (isEmpty(current) || !linksOn) return;
+            if (isEmpty(current)) return;
             for (var m = 0; m < mutations.length; m++) {
                 var nodes = mutations[m].addedNodes;
                 for (var n = 0; n < nodes.length; n++) {
                     var node = nodes[n];
                     if (node.nodeType !== 1) continue;
-                    if (node.tagName === 'A') processLink(node, current);
-                    if (node.matches && node.matches(EMBED_SELECTOR)) processEmbed(node, current);
-                    injectAll(node, current);
+                    if (linksOn) {
+                        if (node.tagName === 'A') processLink(node, current);
+                        if (node.matches && node.matches(EMBED_SELECTOR)) processEmbed(node, current);
+                        injectAll(node, current);
+                    }
+                    // A form arrived after the page loaded: fill it (once per burst of changes).
+                    if (cfg.optin_prefill && !fillQueued && holdsOptin(node)) {
+                        fillQueued = true;
+                        setTimeout(function () { fillQueued = false; fillOptins(current); }, 50);
+                    }
                 }
             }
         }).observe(document.body, { childList: true, subtree: true });
@@ -363,10 +523,20 @@
     function apply(id) {
         current = id;
         if (isEmpty(id)) return;
-        if (cfg.optin_prefill) fillOptins(id);
-        if (!linksOn) return;
-        injectAll(document, id);
-        observe();
+        if (cfg.optin_prefill) {
+            fillOptins(id);
+            // Belt and braces for forms that load late: fill again shortly after the page
+            // has finished loading. setVal never overwrites anything already typed.
+            var late = function () {
+                setTimeout(function () { fillOptins(current); }, 300);
+                setTimeout(function () { fillOptins(current); }, 1500);
+                setTimeout(function () { fillOptins(current); }, 4000);
+            };
+            if (document.readyState === 'complete') late();
+            else window.addEventListener('load', late);
+        }
+        if (linksOn) injectAll(document, id);
+        if (linksOn || cfg.optin_prefill) observe();
     }
 
     /* ------------------------------------------------------------------
@@ -400,22 +570,27 @@
         });
     }
 
-    /* Any other opt-in form on the page (Elementor, WPForms, Fluent Forms, Gravity Forms, MailerLite,
-       Mailchimp and so on): read its email and name boxes. Never a login, sign-up, search, comment
-       or shop checkout form. */
-    var NOT_OPTIN = 'form#commentform, form.comment-form, form[role="search"], form.search-form, form.woocommerce-checkout, form.checkout, form.cart, form[action*="wp-login"]';
+    /* Any other opt-in on the page (Elementor, Flodesk, WPForms, Fluent Forms, Gravity Forms, MailerLite,
+       Mailchimp, Divi, Brevo, hand-written HTML and so on): read its email and name boxes. Never a
+       login, sign-up, search, comment or shop checkout form. */
+    var LOOKS_LIKE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-    function readAnyForm(form) {
-        if (!form || !form.querySelector || !form.matches) return null;
-        try { if (form.matches(NOT_OPTIN)) return null; } catch (e) {}
-        if (form.querySelector('input[type="password"]')) return null;
-        var emailEl = safeQuery(form, EMAIL_FIELD) || safeQuery(form, 'input[name*="email" i]');
-        var email = emailEl ? String(emailEl.value || '').trim() : '';
-        if (!email) return null;
-        var f = nameFields(form);
+    function readAnyForm(root) {
+        if (notOptin(root)) return null;
+        var f = nameFields(root);
         var v = function (el) { return el && el.value ? String(el.value).trim() : ''; };
+        var email = v(f.email);
+        if (!LOOKS_LIKE_EMAIL.test(email)) {
+            // No box we could name: take a visible box whose value is an email address.
+            email = '';
+            var boxes = textBoxes(root);
+            for (var i = 0; i < boxes.length; i++) {
+                if (!isTrap(boxes[i], root) && LOOKS_LIKE_EMAIL.test(v(boxes[i]))) { email = v(boxes[i]); break; }
+            }
+        }
+        if (!email) return null;
         var first = v(f.first), last = v(f.last), full = '';
-        if (f.full && f.full !== f.first) {
+        if (f.full) {
             // A "name" box next to a last-name box holds the first name.
             if (f.last && !f.first) first = v(f.full); else full = v(f.full);
         }
@@ -423,6 +598,7 @@
     }
 
     function capture(form) {
+        if (!form || !form.querySelector) return;
         var id = isKitForm(form) ? readKitForm(form) : readAnyForm(form);
         if (!id || !id.email || id.email.indexOf('@') === -1) return;
         // Same person as we already know (same email): keep the parts of their name
@@ -440,10 +616,19 @@
     }
 
     document.addEventListener('submit', function (e) { capture(e.target); }, true);
-    // Backup: some form scripts handle the button click without a submit event.
+    // Backup: some form scripts handle the button click without a submit event, and some
+    // builders use no <form> tag at all: then read the block around the button.
     document.addEventListener('click', function (e) {
-        var btn = e.target && e.target.closest ? e.target.closest('button, input[type="submit"]') : null;
-        if (btn && btn.form) capture(btn.form);
+        var btn = e.target && e.target.closest ? e.target.closest('button, input[type="submit"], input[type="button"], input[type="image"], [role="button"], a') : null;
+        if (!btn) return;
+        if (btn.form) { capture(btn.form); return; }
+        if (btn.tagName === 'A' && !/button|btn|submit/i.test(btn.className || '')) return;
+        var el = btn.parentElement;
+        for (var up = 0; el && el !== document.body && up < 8; up++, el = el.parentElement) {
+            if (el.tagName === 'FORM') { capture(el); return; }
+            var em = emailField(el);
+            if (em) { if (!em.form) capture(el); return; }
+        }
     }, true);
 
     /* ------------------------------------------------------------------
@@ -511,12 +696,119 @@
         return form;
     }
 
-    /* A Kit modal form, if it is one we may submit for the visitor. Kit keeps the form's
-       settings (what happens after subscribing) in its data-options attribute. */
+    /* ------------------------------------------------------------------
+     * Kit form settings (what happens after subscribing).
+     * Older Kit forms keep them on the page, in the form's data-options attribute.
+     * Kit's current forms (data-version="5") do not: they keep them in the form's
+     * own script, https://<account>.kit.com/<form uid>/index.js, as
+     *   var data = {"version":"5","settings":{"after_subscribe":{...}}}
+     * For those we read the script once, in the background, for a visitor we already
+     * know, so the answer is ready before they click Buy. Until it is (or if it cannot
+     * be read) the form is treated as unknown and the pop-up is shown as normal.
+     * ------------------------------------------------------------------ */
+    var kitSettings = {};       // form uid -> {settings: {after_subscribe: {...}}}, or false if it could not be read
+    var kitSettingsAsked = {};  // form uid -> true once a lookup has started
+
+    function kitFormOptions(form) {
+        var raw = form.getAttribute('data-options');
+        if (raw) {
+            try { return JSON.parse(raw); } catch (e) { return null; }
+        }
+        var uid = form.getAttribute('data-uid');
+        return (uid && kitSettings[uid]) ? kitSettings[uid] : null;
+    }
+
+    /* The address of a Kit form's own script: the embed tag if it is still on the page,
+       otherwise the browser's record of what it loaded (Kit's script can replace its own tag). */
+    function kitScriptUrl(uid) {
+        var tag = document.querySelector('script[data-uid="' + uid + '"][src]');
+        if (tag && tag.src) return tag.src;
+        try {
+            var entries = window.performance && performance.getEntriesByType ? performance.getEntriesByType('resource') : [];
+            for (var i = 0; i < entries.length; i++) {
+                var a = document.createElement('a');
+                a.href = entries[i].name;
+                if (a.pathname.replace(/\/$/, '') === '/' + uid + '/index.js') return entries[i].name;
+            }
+        } catch (e) {}
+        return '';
+    }
+
+    /* Pull the after_subscribe settings out of a Kit form script. Reads the JSON object
+       that follows "after_subscribe", allowing for braces and quotes inside its strings. */
+    function kitParseSettings(js) {
+        var key = js.indexOf('"after_subscribe"');
+        if (key < 0) return null;
+        var start = js.indexOf('{', key);
+        if (start < 0) return null;
+        var depth = 0, inString = false, escaped = false;
+        for (var i = start; i < js.length; i++) {
+            var c = js.charAt(i);
+            if (inString) {
+                if (escaped) escaped = false;
+                else if (c === '\\') escaped = true;
+                else if (c === '"') inString = false;
+                continue;
+            }
+            if (c === '"') inString = true;
+            else if (c === '{') depth++;
+            else if (c === '}') {
+                depth--;
+                if (depth === 0) {
+                    try {
+                        var after = JSON.parse(js.slice(start, i + 1));
+                        return (after && typeof after === 'object') ? { settings: { after_subscribe: after } } : null;
+                    } catch (e) { return null; }
+                }
+            }
+        }
+        return null;
+    }
+
+    function kitLoadSettings(uid, done) {
+        if (!uid || !/^[\w-]+$/.test(uid) || kitSettingsAsked[uid] || !window.fetch) return;
+        var url = kitScriptUrl(uid);
+        if (!url) return; // Kit has not loaded it yet: we try again shortly
+        kitSettingsAsked[uid] = true;
+        try {
+            window.fetch(url, { credentials: 'omit' })
+                .then(function (r) { return r.ok ? r.text() : ''; })
+                .then(function (js) {
+                    var options = js ? kitParseSettings(js) : null;
+                    kitSettings[uid] = options || false;
+                    if (options && done) done(options);
+                })
+                .catch(function () { kitSettings[uid] = false; });
+        } catch (e) {
+            kitSettings[uid] = false;
+        }
+    }
+
+    /* Read the settings of every Kit form on the page that does not carry them itself,
+       and of every Kit form a Buy button opens. Only for a visitor we already know. */
+    function kitPrefetch() {
+        if (!silentOn || isEmpty(current)) return;
+        var uids = {};
+        var forms = document.querySelectorAll('form[data-uid]');
+        for (var f = 0; f < forms.length; f++) {
+            if (isKitForm(forms[f]) && !forms[f].getAttribute('data-options')) uids[forms[f].getAttribute('data-uid')] = true;
+        }
+        var toggles = document.querySelectorAll('[data-formkit-toggle], [data-sv-toggle]');
+        for (var t = 0; t < toggles.length; t++) {
+            var u = toggles[t].getAttribute('data-formkit-toggle') || toggles[t].getAttribute('data-sv-toggle');
+            var known = document.querySelector('form[data-uid="' + u + '"]');
+            if (u && /^[\w-]+$/.test(u) && !(known && known.getAttribute('data-options'))) uids[u] = true;
+        }
+        Object.keys(uids).forEach(function (uid) {
+            // Once read, check where the form sends people (an embedded checkout page, for example).
+            kitLoadSettings(uid, function () { silentCheckTargets(); });
+        });
+    }
+
+    /* A Kit modal form, if it is one we may submit for the visitor. */
     function silentKitForm(form) {
         if (!form || !isKitForm(form)) return null;
-        var options = null;
-        try { options = JSON.parse(form.getAttribute('data-options') || 'null'); } catch (e) { return null; }
+        var options = kitFormOptions(form);
         var after = options && options.settings && options.settings.after_subscribe;
         if (!after || after.action !== 'redirect' || !silentIsCheckout(after.redirect_url)) return null;
         if (form.querySelector(SILENT_CAPTCHA)) return null;
@@ -575,16 +867,15 @@
 
     function silentCheckTargets() {
         if (!silentOn || isEmpty(current) || !window.fetch || !window.DOMParser) return;
-        // Where each pop-up opt-in form sends people: Thrive forms keep it in _back_url, Kit forms in data-options.
+        // Where each pop-up opt-in form sends people: Thrive forms keep it in _back_url; Kit forms in
+        // data-options (older forms) or in their own script (version 5, read by kitPrefetch).
         var targets = [];
         var thriveForms = document.querySelectorAll('.thrv_lead_generation form');
         for (var t = 0; t < thriveForms.length; t++) targets.push(silentHidden(thriveForms[t], '_back_url'));
-        var kitForms = document.querySelectorAll('form[data-format="modal"][data-options]');
+        var kitForms = document.querySelectorAll('form[data-format="modal"][data-uid]');
         for (var k = 0; k < kitForms.length; k++) {
-            try {
-                var o = JSON.parse(kitForms[k].getAttribute('data-options') || 'null');
-                targets.push(o && o.settings && o.settings.after_subscribe ? o.settings.after_subscribe.redirect_url : '');
-            } catch (e) {}
+            var o = kitFormOptions(kitForms[k]);
+            targets.push(o && o.settings && o.settings.after_subscribe ? o.settings.after_subscribe.redirect_url : '');
         }
         // Elementor forms: on the page, and inside popups (still HTML until they open).
         var elForms = Array.prototype.slice.call(document.querySelectorAll('form.elementor-form[data-cpccb-redirect]'));
@@ -637,7 +928,7 @@
     /* Fill the form. True only when every box the visitor would have had to fill has a value. */
     function silentFill(form, id) {
         fillForm(form, id);
-        var emailEl = safeQuery(form, EMAIL_FIELD);
+        var emailEl = emailField(form);
         if (!emailEl || String(emailEl.value).indexOf('@') < 1) return false;
         var inputs = form.querySelectorAll('input');
         for (var i = 0; i < inputs.length; i++) {
@@ -914,7 +1205,9 @@
         if (!uid || !/^[\w-]+$/.test(uid) || !silentOn) return;
         if (silentBusy) { e.preventDefault(); e.stopPropagation(); return; }
         if (!silentReady()) return;
-        var form = silentKitForm(document.querySelector('form[data-uid="' + uid + '"]'));
+        var kitEl = document.querySelector('form[data-uid="' + uid + '"]');
+        var form = silentKitForm(kitEl);
+        if (!form && kitEl && !kitEl.getAttribute('data-options')) kitLoadSettings(uid); // Kit v5, not read yet: ready next time
         if (!form || !silentFill(form, current)) return;
         e.preventDefault();
         e.stopPropagation();
@@ -938,10 +1231,15 @@
         document.addEventListener('DOMContentLoaded', silentWrapAll);
         window.addEventListener('load', silentWrapAll);
         // Once the page has settled, find out which of the pop-up forms lead to an embedded checkout.
-        if (document.readyState === 'complete') {
+        var silentLookups = function () {
             setTimeout(silentCheckTargets, 300);
+            setTimeout(kitPrefetch, 1500);  // Kit adds its forms a moment after the page loads
+            setTimeout(kitPrefetch, 4000);
+        };
+        if (document.readyState === 'complete') {
+            silentLookups();
         } else {
-            window.addEventListener('load', function () { setTimeout(silentCheckTargets, 300); });
+            window.addEventListener('load', silentLookups);
         }
         // Back from the checkout with the browser's Back button: put the Buy button back as it was.
         window.addEventListener('pageshow', function (e) {
