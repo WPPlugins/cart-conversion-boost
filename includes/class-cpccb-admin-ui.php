@@ -58,6 +58,7 @@ class CPCCB_Admin_UI
                 'optin_prefill_enabled' => !empty($input['optin_prefill_enabled']),
                 'tve_inject_mode' => (isset($input['tve_inject_mode']) && $input['tve_inject_mode'] === 'session') ? 'session' : 'url',
                 'silent_optin_enabled' => !empty($input['silent_optin_enabled']),
+                'popup_enabled' => !empty($input['popup_enabled']),
                 'silent_optin_message' => (isset($input['silent_optin_message']) && trim((string) $input['silent_optin_message']) !== '')
                         ? sanitize_text_field($input['silent_optin_message'])
                         : 'One moment - taking you to your order...',
@@ -317,6 +318,27 @@ class CPCCB_Admin_UI
                     </tr>
 
                     <tr>
+                        <th scope="row">"Buy" Button Pop-up</th>
+                        <td>
+                            <label>
+                                <input type="checkbox" name="cpccb_redirector_settings[popup_enabled]" value="1"
+                                        <?php checked(!empty($settings['popup_enabled']), true); ?>>
+                                Use Cart Conversion Boost's own click-to-open pop-up
+                            </label>
+                            <p class="description" style="max-width: 640px;">For opt-in forms from Flodesk, MailerLite, Mailchimp, Brevo, form plugins and others, on sites with no pop-up builder. Your Buy button opens a pop-up holding your form; visitors sign up and go straight to your pre-filled checkout, and visitors you already know can skip it (Silent opt-in). Thrive, Elementor Pro and Kit users don't need this.</p>
+                            <?php if (!empty($settings['popup_enabled'])): ?>
+                                <p><a class="button" href="<?php echo esc_url(admin_url('admin.php?page=cpccb-popups')); ?>">Set up your pop-ups</a></p>
+                            <?php endif; ?>
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td colspan="2">
+                            <hr style="border-top: 1px solid #ccd0d4; margin: 10px 0;">
+                        </td>
+                    </tr>
+
+                    <tr>
                         <th scope="row">Using Kit (ConvertKit) forms</th>
                         <td>
                             <div style="padding: 12px 15px; background: #f0f6fc; border-left: 4px solid #0073aa; max-width: 640px; font-size: 13.5px; line-height: 1.6;">
@@ -566,6 +588,8 @@ class CPCCB_Admin_UI
                 'silent_message' => (string) ($settings['silent_optin_message'] ?? ''),
                 // How long to wait for the hidden opt-in before showing the lightbox as normal (milliseconds).
                 'silent_timeout' => (int) apply_filters('cpccb_silent_optin_timeout', 12000),
+                // "Buy" Button Pop-ups: where to fetch a pop-up for a Buy button added after the page loaded.
+                'popup_rest' => !empty($settings['popup_enabled']) ? esc_url_raw(rest_url('cpccb/v1/popup/')) : '',
         ]);
     }
 

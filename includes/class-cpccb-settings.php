@@ -26,6 +26,7 @@ class CPCCB_Settings
                 'optin_prefill_enabled' => true, // pre-fill Thrive and Kit opt-in forms for known visitors
                 'silent_optin_enabled' => true, // known visitor: skip the Buy-button lightbox, submit it unseen
                 'silent_optin_message' => 'One moment - taking you to your order...',
+                'popup_enabled'      => false, // "Buy" Button Pop-ups (off until the seller ticks it)
                 'next_product_id'    => 0, // next permanent link number to hand out
                 'products'           => [] // each: ['name' => '', 'url' => '', 'uuid' => '']
         ];

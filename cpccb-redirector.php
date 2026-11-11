@@ -5,7 +5,7 @@
  * Author: Cart Conversion Boost
  * Author URI: https://cartconversionboost.com/about/
  * Plugin URI: https://cartconversionboost.com
- * Version: 0.0.7
+ * Version: 0.0.8
  * License: GPLv2 or later
  * License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  * Requires PHP: 8.0
@@ -41,8 +41,10 @@ require_once CPCCB_REDIRECTOR_PATH . '/includes/class-cpccb-identity.php';
 require_once CPCCB_REDIRECTOR_PATH . '/includes/class-cpccb-settings.php';
 require_once CPCCB_REDIRECTOR_PATH . '/includes/class-cpccb-admin-ui.php';
 require_once CPCCB_REDIRECTOR_PATH . '/includes/class-cpccb-url-handler.php';
+require_once CPCCB_REDIRECTOR_PATH . '/includes/class-cpccb-popups.php';
 
 
 new CPCCB_Settings();
 new CPCCB_Admin_UI();
 new CPCCB_URL_Handler();
+new CPCCB_Popups(new CPCCB_Settings());

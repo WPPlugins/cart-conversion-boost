@@ -412,6 +412,7 @@
         var seen = function (r) { for (var j = 0; j < roots.length; j++) if (roots[j] === r) return true; return false; };
         var forms = document.querySelectorAll('form');
         for (var i = 0; i < forms.length; i++) {
+            if (forms[i].closest && forms[i].closest('[data-ccb-basic]')) continue; // a pop-up the free version doesn't pre-fill
             if (!notOptin(forms[i]) && emailField(forms[i])) roots.push(forms[i]);
         }
         // Builders that use no <form> tag.
@@ -419,7 +420,7 @@
         for (var k = 0; k < loose.length; k++) {
             if (loose[k].form) continue;
             var r = rootOf(loose[k]);
-            if (r && !seen(r) && !notOptin(r) && emailField(r) === loose[k]) roots.push(r);
+            if (r && !seen(r) && !notOptin(r) && emailField(r) === loose[k] && !(r.closest && r.closest('[data-ccb-basic]'))) roots.push(r);
         }
         return roots;
     }
@@ -934,6 +935,7 @@
         for (var i = 0; i < inputs.length; i++) {
             var type = (inputs[i].getAttribute('type') || 'text').toLowerCase();
             if (type === 'hidden' || type === 'submit' || type === 'button') continue;
+            if (isTrap(inputs[i], form)) continue; // a hidden bot-trap box stays empty
             var required = inputs[i].getAttribute('data-required') === '1' || inputs[i].hasAttribute('required');
             if (required && !String(inputs[i].value || '').trim()) return false;
         }
@@ -979,7 +981,7 @@
      * Submit the form unseen, and fall back to the pop-up if it does not go through.
      * kind: 'thrive' (press Thrive's own submit button) or 'kit' (Kit listens for the form's submit event).
      */
-    function silentRun(openPopup, form, kind) {
+    function silentRun(openPopup, form, kind, pop) {
         silentBusy = true;
         var settled = false;
         var timer = null;
@@ -1009,6 +1011,7 @@
         }
         // Thrive marks a box it will not accept with "tve-lg-error"; Kit lists problems in its errors element.
         function rejected() {
+            if (kind === 'ccb') return false; // ccbWatch reports a rejected form itself
             if (kind === 'kit') {
                 var errors = form.querySelector('[data-element="errors"]');
                 return !!errors && !!errors.textContent.trim();
@@ -1029,7 +1032,11 @@
 
         silentShowWait();
         try {
-            if (kind === 'kit') {
+            if (kind === 'ccb') {
+                // Cart Conversion Boost's own pop-up: press the form's own button; on success we go to the checkout.
+                ccbWatch(pop, form, giveUp);
+                if (!ccbSubmit(form)) giveUp();
+            } else if (kind === 'kit') {
                 // Our own capture() hears this too, and keeps the details for the checkout link.
                 form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
             } else if (kind === 'elementor') {
@@ -1256,6 +1263,411 @@
     }
 
     /* ------------------------------------------------------------------
+     * "Buy" Button Pop-ups (Cart Conversion Boost's own pop-up).
+     *
+     * A Buy button linked to #ccb-popup-1 opens pop-up 1, which holds the seller's
+     * embedded opt-in form. The form's code waits in a <template> until the page has
+     * loaded (or the Buy button comes into view), so it never slows the first view.
+     * When the form reports success, the buyer is sent to the product's Cart
+     * Conversion Boost URL. A visitor we already know skips the pop-up (silent opt-in).
+     * ------------------------------------------------------------------ */
+    var ccbActivated = {};      // pop-up id -> true once its form code has run, or a list of callbacks while it runs
+    var ccbOpenPop = null;
+    var ccbLastFocus = null;
+    var ccbGoing = false;
+    var ccbWatches = {};
+
+    function ccbPop(id) { return id ? document.getElementById('ccb-popup-' + id) : null; }
+
+    function ccbLinkId(el) {
+        var a = el && el.closest ? el.closest('a[href*="#ccb-popup-"]') : null;
+        if (!a) return 0;
+        var m = (a.getAttribute('href') || '').match(/#ccb-popup-(\d+)/);
+        return m ? parseInt(m[1], 10) : 0;
+    }
+
+    function ccbScriptKey(src) {
+        try {
+            var a = document.createElement('a');
+            a.href = src;
+            return a.hostname.toLowerCase() + a.pathname;
+        } catch (e) {
+            return src;
+        }
+    }
+
+    /* A header snippet the site already loads (for example GetResponse Web Connect added by
+       another plugin, or a second pop-up with the same tool): don't load it twice. */
+    function ccbAlreadyLoaded(s) {
+        if (s.src) {
+            var key = ccbScriptKey(s.src);
+            var all = document.querySelectorAll('script[src]');
+            for (var i = 0; i < all.length; i++) {
+                if (ccbScriptKey(all[i].src) === key) return true;
+            }
+            return false;
+        }
+        var t = s.text || s.textContent || '';
+        if (/assets\.flodesk\.com/.test(t) && /FlodeskObject/.test(t) && window.FlodeskObject) return true;
+        if (/assets\.mailerlite\.com\/js\/universal\.js/.test(t) && typeof window.ml === 'function') return true;
+        return false;
+    }
+
+    /* Put the form's code into the pop-up and run its scripts, in order. */
+    function ccbActivate(pop, done) {
+        if (!pop) return;
+        var id = pop.getAttribute('data-ccb-popup');
+        var state = ccbActivated[id];
+        if (state === true) { if (done) done(); return; }
+        if (state) { if (done) state.push(done); return; }
+        var box = pop.querySelector('.ccb-pop__form');
+        var tpl = pop.querySelector('template.ccb-pop__code');
+        if (!box || !tpl || box.getAttribute('data-ccb-ready')) {
+            ccbActivated[id] = true;
+            if (done) done();
+            return;
+        }
+        var waiting = ccbActivated[id] = done ? [done] : [];
+        var frag;
+        if (tpl.content) {
+            frag = tpl.content.cloneNode(true);
+        } else {
+            frag = document.createDocumentFragment();
+            var tmp = document.createElement('div');
+            tmp.innerHTML = tpl.innerHTML;
+            while (tmp.firstChild) frag.appendChild(tmp.firstChild);
+        }
+        var found = frag.querySelectorAll('script');
+        var list = [];
+        for (var i = 0; i < found.length; i++) {
+            var ph = document.createComment('ccb');
+            found[i].parentNode.replaceChild(ph, found[i]);
+            list.push({ old: found[i], ph: ph });
+        }
+        box.appendChild(frag);
+        box.setAttribute('data-ccb-ready', '1');
+        if (tpl.parentNode) tpl.parentNode.removeChild(tpl);
+
+        var n = 0;
+        var finish = function () {
+            ccbActivated[id] = true;
+            for (var w = 0; w < waiting.length; w++) {
+                try { waiting[w](); } catch (e) {}
+            }
+        };
+        var next = function () {
+            if (n >= list.length) { finish(); return; }
+            var item = list[n++];
+            var old = item.old;
+            var parent = item.ph.parentNode;
+            var skip = ccbAlreadyLoaded(old) || (old.hasAttribute('nomodule') && ('noModule' in document.createElement('script')));
+            if (skip) {
+                if (parent) parent.removeChild(item.ph);
+                next();
+                return;
+            }
+            var s = document.createElement('script');
+            for (var a = 0; a < old.attributes.length; a++) {
+                s.setAttribute(old.attributes[a].name, old.attributes[a].value);
+            }
+            if (old.src) {
+                var moved = false;
+                var go = function () {
+                    if (moved) return;
+                    moved = true;
+                    s.onload = s.onerror = null;
+                    next();
+                };
+                s.async = false;
+                s.onload = go;
+                s.onerror = go;
+                setTimeout(go, 6000); // a slow script never holds the pop-up up for long
+                if (parent) parent.replaceChild(s, item.ph); else box.appendChild(s);
+            } else {
+                s.text = old.text || old.textContent || '';
+                if (parent) parent.replaceChild(s, item.ph); else box.appendChild(s);
+                next();
+            }
+        };
+        next();
+    }
+
+    /* Load each pop-up's form after the page, or sooner when its Buy button comes into view. */
+    function ccbSchedule() {
+        var pops = document.querySelectorAll('.ccb-pop[data-ccb-popup]');
+        if (!pops.length) return;
+        var all = function () {
+            for (var i = 0; i < pops.length; i++) ccbActivate(pops[i]);
+        };
+        var later = function () {
+            if (window.requestIdleCallback) window.requestIdleCallback(all, { timeout: 2500 });
+            else setTimeout(all, 1200);
+            if ('IntersectionObserver' in window) {
+                var io = new IntersectionObserver(function (entries) {
+                    entries.forEach(function (en) {
+                        if (en.isIntersecting) {
+                            ccbActivate(ccbPop(ccbLinkId(en.target)));
+                            io.unobserve(en.target);
+                        }
+                    });
+                });
+                var links = document.querySelectorAll('a[href*="#ccb-popup-"]');
+                for (var l = 0; l < links.length; l++) io.observe(links[l]);
+            }
+        };
+        if (document.readyState === 'complete') later();
+        else window.addEventListener('load', later);
+    }
+
+    /* The opt-in form in a pop-up: a <form> with an email box, or (for builders with no
+       <form> tag) the block around the email box. */
+    function ccbFormRoot(pop) {
+        var box = pop && pop.querySelector('.ccb-pop__form');
+        if (!box) return null;
+        var forms = box.querySelectorAll('form');
+        for (var i = 0; i < forms.length; i++) {
+            if (!notOptin(forms[i]) && emailField(forms[i])) return forms[i];
+        }
+        var em = emailField(box);
+        return em ? rootOf(em) : null;
+    }
+
+    function ccbOpen(pop) {
+        if (!pop) return;
+        ccbActivate(pop);
+        if (ccbOpenPop && ccbOpenPop !== pop) ccbClose(ccbOpenPop);
+        ccbLastFocus = document.activeElement;
+        pop.removeAttribute('inert');
+        pop.classList.add('is-open');
+        document.documentElement.classList.add('ccb-pop-locked');
+        ccbOpenPop = pop;
+        if (cfg.optin_prefill && !isEmpty(current)) {
+            setTimeout(function () { fillOptins(current); }, 50);
+            setTimeout(function () { fillOptins(current); }, 700);
+        }
+        setTimeout(function () {
+            var first = pop.querySelector('.ccb-pop__form input:not([type="hidden"]):not([disabled])');
+            var target = (first && isShown(first)) ? first : pop.querySelector('.ccb-pop__close');
+            try { if (target) target.focus({ preventScroll: true }); } catch (e) {}
+        }, 120);
+    }
+
+    function ccbClose(pop) {
+        if (!pop) return;
+        pop.classList.remove('is-open');
+        pop.setAttribute('inert', '');
+        if (ccbOpenPop === pop) ccbOpenPop = null;
+        document.documentElement.classList.remove('ccb-pop-locked');
+        try { if (ccbLastFocus && ccbLastFocus.focus) ccbLastFocus.focus({ preventScroll: true }); } catch (e) {}
+    }
+
+    /* Signed up: on to the product's Cart Conversion Boost URL (pre-filled). */
+    function ccbGo(pop) {
+        if (ccbGoing || !pop) return;
+        var url = pop.getAttribute('data-ccb-url') || '';
+        if (!url) return;
+        ccbGoing = true;
+        if (!isEmpty(current)) url = appendParams(url, toCpccbParams(current));
+        window.location.href = url;
+    }
+
+    var CCB_OK = '[class*="success" i], [id*="success" i], [class*="thank" i], [class*="confirmation" i], .formkit-alert-success, .ml-form-successBody, #success-message, .wpcf7-mail-sent-ok, .gform_confirmation_message, .ff-message-success, .wpforms-confirmation-container';
+    var CCB_BAD = '[class*="error" i], [class*="invalid" i], [role="alert"], .mce_inline_error, .wpcf7-not-valid-tip, .formkit-alert-error';
+
+    function ccbVisibleWithText(root, selector) {
+        var out = [];
+        var els;
+        try { els = root.querySelectorAll(selector); } catch (e) {
+            try { els = root.querySelectorAll(selector.replace(/ i\]/g, ']')); } catch (e2) { return out; }
+        }
+        for (var i = 0; i < els.length; i++) {
+            if (els[i].tagName === 'FORM' || els[i].tagName === 'INPUT' || els[i].tagName === 'BUTTON') continue;
+            if (isShown(els[i]) && String(els[i].textContent || '').trim()) out.push(els[i]);
+        }
+        return out;
+    }
+
+    /* After a pop-up's form is sent: watch for its success (then go to the checkout) or its error. */
+    function ccbWatch(pop, form, onFail) {
+        var id = pop.getAttribute('data-ccb-popup');
+        if (ccbWatches[id]) ccbWatches[id].stop();
+        var box = pop.querySelector('.ccb-pop__box') || pop;
+        var okBefore = ccbVisibleWithText(box, CCB_OK);
+        var badBefore = ccbVisibleWithText(box, CCB_BAD);
+        var started = Date.now();
+        var done = false;
+        var fresh = function (now, before) {
+            for (var i = 0; i < now.length; i++) {
+                if (before.indexOf(now[i]) === -1) return true;
+            }
+            return false;
+        };
+        var succeed = function () {
+            if (done) return;
+            stop();
+            ccbGo(pop);
+        };
+        var fail = function () {
+            if (done) return;
+            stop();
+            if (onFail) onFail();
+        };
+        var onEvent = function (e) {
+            var t = e && e.target;
+            if (!t || t === window || t === document || (t.nodeType === 1 && box.contains(t))) succeed();
+        };
+        var timer = setInterval(function () {
+            if (form && (!document.documentElement.contains(form) || (!isShown(form) && isShown(box)))) { succeed(); return; }
+            if (fresh(ccbVisibleWithText(box, CCB_OK), okBefore)) { succeed(); return; }
+            if (fresh(ccbVisibleWithText(box, CCB_BAD), badBefore)) { fail(); return; }
+            if (Date.now() - started > 60000) stop();
+        }, 150);
+        window.addEventListener('redirectThankYou', onEvent);      // Flodesk
+        document.addEventListener('wpcf7mailsent', onEvent);       // Contact Form 7
+        var jq = window.jQuery;
+        if (jq) jq(document).on('gform_confirmation_loaded.ccb fluentform_submission_success.ccb wpformsAjaxSubmitSuccess.ccb', onEvent);
+        function stop() {
+            done = true;
+            clearInterval(timer);
+            window.removeEventListener('redirectThankYou', onEvent);
+            document.removeEventListener('wpcf7mailsent', onEvent);
+            if (jq) jq(document).off('.ccb');
+            if (ccbWatches[id] && ccbWatches[id].stop === stop) delete ccbWatches[id];
+        }
+        ccbWatches[id] = { stop: stop };
+        return stop;
+    }
+
+    /* Send a pop-up's form: press its own button, so its own script handles it as usual. */
+    function ccbSubmit(root) {
+        var btn = root.querySelector('button[type="submit"], input[type="submit"], input[type="image"], button:not([type])');
+        if (!btn && root.tagName !== 'FORM') btn = root.querySelector('button, [role="button"], a[class*="button" i], a[class*="btn" i]');
+        if (btn) { btn.click(); return true; }
+        if (root.tagName === 'FORM') {
+            if (root.requestSubmit) root.requestSubmit();
+            else root.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+            return true;
+        }
+        return false;
+    }
+
+    /* A known visitor clicks Buy: fill and send the pop-up's form unseen. True if it started. */
+    function ccbSilent(pop) {
+        if (!silentOn || !silentReady() || silentBusy) return false;
+        var root = ccbFormRoot(pop);
+        if (!root) return false;
+        if (pop.querySelector(SILENT_CAPTCHA) || root.querySelector(SILENT_CHOICES)) return false;
+        if (!silentFill(root, current)) return false;
+        silentRun(function () { ccbOpen(pop); }, root, 'ccb', pop);
+        return true;
+    }
+
+    function ccbFetch(id, then) {
+        var base = cfg.popup_rest || '';
+        if (!base || !window.fetch) return;
+        window.fetch(base + id, { credentials: 'same-origin' })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (j) {
+                if (!j || !j.html) return;
+                var holder = document.createElement('div');
+                holder.innerHTML = j.html;
+                while (holder.firstChild) document.body.appendChild(holder.firstChild);
+                then(ccbPop(id));
+            })
+            .catch(function () {});
+    }
+
+    function ccbClicked(pop) {
+        if (!pop) return;
+        if (!(silentOn && silentReady()) || pop.hasAttribute('data-ccb-basic')) { ccbOpen(pop); return; }
+        // Known visitor: wait (briefly) for the form to be built, then send it unseen.
+        silentShowWait();
+        var t0 = Date.now();
+        ccbActivate(pop, function poll() {
+            if (ccbFormRoot(pop) || Date.now() - t0 > 3000) {
+                if (silentRestore) silentRestore();
+                if (!ccbSilent(pop)) ccbOpen(pop);
+                return;
+            }
+            setTimeout(poll, 100);
+        });
+    }
+
+    // Buy buttons: on the window, in the capture phase, so the page builder's own click handling never sees them.
+    window.addEventListener('click', function (e) {
+        var id = ccbLinkId(e.target);
+        if (!id) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (silentBusy || ccbGoing) return;
+        silentClickAt = Date.now();
+        silentTrigger = e.target.closest('a');
+        var pop = ccbPop(id);
+        if (pop) ccbClicked(pop); else ccbFetch(id, ccbClicked);
+    }, true);
+
+    // Closing: the close button, a click on the darkened page, or Escape.
+    document.addEventListener('click', function (e) {
+        var c = e.target && e.target.closest ? e.target.closest('.ccb-pop [data-ccb-close]') : null;
+        if (c) {
+            e.preventDefault();
+            ccbClose(c.closest('.ccb-pop'));
+            return;
+        }
+        // A button pressed in a pop-up's form with no <form> tag: watch for its success too.
+        var b = e.target && e.target.closest ? e.target.closest('.ccb-pop button, .ccb-pop [role="button"], .ccb-pop a[class*="button" i]') : null;
+        if (b && !b.form && !b.closest('[data-ccb-close]')) {
+            var p = b.closest('.ccb-pop');
+            if (p && !silentBusy) ccbWatch(p, ccbFormRoot(p));
+        }
+    });
+    document.addEventListener('keydown', function (e) {
+        if ((e.key === 'Escape' || e.keyCode === 27) && ccbOpenPop) ccbClose(ccbOpenPop);
+    });
+
+    // A pop-up's form is sent. Runs last (on the window), after the form's own scripts.
+    window.addEventListener('submit', function (e) {
+        var form = e.target;
+        var pop = form && form.closest ? form.closest('.ccb-pop') : null;
+        if (!pop) return;
+        if (!silentBusy) ccbWatch(pop, form);
+        if (e.defaultPrevented) return; // the form's own script sends it
+        var t = String(form.getAttribute('target') || '').toLowerCase();
+        if (t && t !== '_self' && t !== '_top' && t !== '_parent') {
+            // Opens a new tab (Mailchimp's classic form): send this tab on to the checkout.
+            setTimeout(function () { ccbGo(pop); }, 400);
+            return;
+        }
+        var action = form.getAttribute('action') || '';
+        if (!/^(https?:)?\/\//i.test(action)) return; // posts to this site: it reloads the page as usual
+        try {
+            var a = document.createElement('a');
+            a.href = action;
+            if (a.hostname.toLowerCase() === window.location.hostname.toLowerCase()) return;
+        } catch (err) { return; }
+        // A plain HTML form that would leave for the email tool's own page: send it quietly
+        // in the background instead, then go on to the checkout.
+        e.preventDefault();
+        var name = 'ccb-pop-sink-' + Date.now();
+        var frame = document.createElement('iframe');
+        frame.name = name;
+        frame.title = '';
+        frame.setAttribute('aria-hidden', 'true');
+        frame.style.cssText = 'position:absolute;width:1px;height:1px;border:0;left:-9999px;top:0;';
+        document.body.appendChild(frame);
+        frame.addEventListener('load', function () { ccbGo(pop); });
+        form.setAttribute('target', name);
+        try { HTMLFormElement.prototype.submit.call(form); } catch (err2) {}
+    }, false);
+
+    window.addEventListener('pageshow', function (e) {
+        if (e.persisted) {
+            ccbGoing = false;
+            if (ccbOpenPop) ccbClose(ccbOpenPop);
+        }
+    });
+
+    /* ------------------------------------------------------------------
      * Page load.
      * URL mode: only use name / email in this page's URL.
      * Session mode (Sitewide Identity Persistence): also remember them for
@@ -1300,6 +1712,7 @@
 
     function init() {
         apply(identity);
+        ccbSchedule();
         // Elementor builds a popup's content as it opens: fill its form then.
         if (cfg.optin_prefill && window.jQuery) {
             window.jQuery(document).on('elementor/popup/show', function () {
