@@ -1277,6 +1277,172 @@
     var ccbGoing = false;
     var ccbWatches = {};
 
+    /* ------------------------------------------------------------------
+     * GetResponse. Its current forms ("Embedded in a page" forms and its pop-ups)
+     * are sealed inside the page (a closed shadow root), so no other script can
+     * read or fill them. Cart Conversion Boost reads the sign-up GetResponse
+     * sends instead (the visitor's name and email), and the form settings
+     * GetResponse loads (so Silent opt-in can send a known visitor's sign-up
+     * itself, for a form that only asks for a name and email).
+     * ------------------------------------------------------------------ */
+    var GR_SIGNUP = /^https:\/\/([^\/?#]+\.)?getresponse\.com\/api\/popups\/([0-9a-f-]{36})\/contacts\/?(\?|$)/i;
+    var GR_SETTINGS = /^https:\/\/([^\/?#]+\.)?getresponse\.com\/v2\/popup\/\d+\/([0-9a-f-]{36})\/?(\?|$)/i;
+    var grForms = {};       // form id -> what Silent opt-in needs, or false (the form asks for more)
+    var grFetch = window.fetch ? window.fetch.bind(window) : null;
+
+    /* Did GetResponse take the sign-up? "Contact already exists" (code 1008) counts: they are on the list. */
+    function grAccepted(r) {
+        if (!r) return Promise.resolve(false);
+        if (r.ok) return Promise.resolve(true);
+        if (r.status !== 400) return Promise.resolve(false);
+        return r.clone().text().then(function (t) { return /"code"\s*:\s*1008\b/.test(t); }, function () { return false; });
+    }
+
+    function grSettings(formUuid, url, data) {
+        try {
+            var c = typeof data.content === 'string' ? JSON.parse(data.content) : data.content;
+            var page = c && c.pages && c.pages[0];
+            var form = null;
+            var find = function (o, depth) {
+                if (form || !o || typeof o !== 'object' || depth > 40) return;
+                if (o.type === 'wb-form' && o.properties) { form = o; return; }
+                for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) find(o[k], depth + 1);
+            };
+            find(page, 0);
+            if (!page || !page.uuid || !form) { grForms[formUuid] = false; return; }
+            var p = form.properties;
+            var names = (p.fieldsIds || []).map(function (f) {
+                var d = p.fieldsById && p.fieldsById[f];
+                return d ? String(d.name || '') : '';
+            });
+            var simple = names.indexOf('email') !== -1 &&
+                names.every(function (n) { return n === 'email' || n === 'name'; }) &&
+                !p.isRecaptchaEnabled && !p.areGDPRSEnabled && !(p.gdprFieldsIds && p.gdprFieldsIds.length) &&
+                !(p.trackingConsent && p.trackingConsent.isEnabled) &&
+                (p.autoresponderDay === null || p.autoresponderDay === undefined) &&
+                /^\d+$/.test(String(p.subscriptionListId || ''));
+            grForms[formUuid] = simple ? {
+                url: url.replace(/\/v2\/popup\/.*$/, '/api/popups/' + formUuid + '/contacts'),
+                pageId: String(page.uuid),
+                formId: String(form.id),
+                campaignId: parseInt(p.subscriptionListId, 10),
+                doubleOptIn: !!p.doubleOptIn,
+                isContactUpdateEnabled: !!p.isContactUpdateEnabled,
+                name: names.indexOf('name') !== -1
+            } : false;
+        } catch (e) {}
+    }
+
+    /* GetResponse loaded a form's settings before this script started: fetch them again (once). */
+    var grLooked = {};
+    function grLookup(formUuid) {
+        if (grLooked[formUuid] || !grFetch || !window.performance || !performance.getEntriesByType) return;
+        grLooked[formUuid] = true;
+        try {
+            var all = performance.getEntriesByType('resource');
+            for (var i = all.length - 1; i >= 0; i--) {
+                var m = String(all[i].name || '').match(GR_SETTINGS);
+                if (m && m[2].toLowerCase() === formUuid) {
+                    var url = all[i].name;
+                    grFetch(url).then(function (r) { return r.ok ? r.json() : null; })
+                        .then(function (d) { if (d) grSettings(formUuid, url, d); }, function () {});
+                    return;
+                }
+            }
+        } catch (e) {}
+    }
+
+    /* The GetResponse form in a pop-up (its form id), if there is one. */
+    function grFormIn(pop) {
+        var el = pop && pop.querySelector('.ccb-pop__form getresponse-form[form-id]');
+        return el ? String(el.getAttribute('form-id')).toLowerCase() : '';
+    }
+
+    /* A visitor signed up through a GetResponse form: remember them, and from a pop-up go on to the checkout. */
+    function grSignedUp(formUuid, body) {
+        var id = normalise({ full: String(body.name || ''), email: String(body.email || '') });
+        if (!id.email || id.email.indexOf('@') < 1) return;
+        if (!id.full && !isEmpty(current) && current.email && current.email.toLowerCase() === id.email.toLowerCase()) {
+            id = normalise({ email: id.email, first: current.first, last: current.last });
+        }
+        saveToSession(id);
+        current = id;
+        if (linksOn) {
+            injectAll(document, id);
+            observe();
+        }
+        var pop = ccbOpenPop;
+        if (pop && grFormIn(pop) && !silentBusy) ccbGo(pop);
+    }
+
+    if (grFetch) {
+        window.fetch = function (input, init) {
+            var url = '';
+            try { url = String(input && input.url ? input.url : input); } catch (e) {}
+            var res = grFetch.apply(window, arguments);
+            try {
+                var sign = url.match(GR_SIGNUP);
+                var conf = sign ? null : url.match(GR_SETTINGS);
+                if (sign) {
+                    var body = null;
+                    try { body = JSON.parse(init && typeof init.body === 'string' ? init.body : ''); } catch (e2) {}
+                    if (body && body.email) {
+                        res.then(grAccepted).then(function (ok) { if (ok) grSignedUp(sign[2].toLowerCase(), body); }, function () {});
+                    }
+                } else if (conf) {
+                    res.then(function (r) {
+                        if (r && r.ok) r.clone().json().then(function (d) { grSettings(conf[2].toLowerCase(), url, d); }, function () {});
+                    }, function () {});
+                }
+            } catch (e3) {}
+            return res;
+        };
+    }
+
+    /* Silent opt-in with a GetResponse form: send the known visitor's sign-up the way the form
+       would. True if it started; on any problem the pop-up opens as normal. */
+    function grSilent(pop, formUuid) {
+        var s = grForms[formUuid];
+        if (!s || !grFetch || silentBusy || !silentReady()) return false;
+        if (s.name && !current.full) return false; // the form asks for a name we don't have
+        var body = {
+            email: current.email,
+            customFields: [],
+            consents: [],
+            pageId: s.pageId,
+            formId: s.formId,
+            campaignId: s.campaignId,
+            doubleOptIn: s.doubleOptIn,
+            isContactUpdateEnabled: s.isContactUpdateEnabled
+        };
+        if (s.name) body = Object.assign({ name: current.full }, body);
+        silentBusy = true;
+        silentShowWait();
+        var settled = false;
+        var giveUp = function () {
+            if (settled) return;
+            settled = true;
+            silentBusy = false;
+            silentGaveUp = true;
+            if (silentRestore) silentRestore();
+            ccbOpen(pop);
+        };
+        var timer = setTimeout(giveUp, silentTimeout);
+        grFetch(s.url, {
+            method: 'PUT',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        }).then(grAccepted).then(function (ok) {
+            if (settled) return;
+            if (!ok) { clearTimeout(timer); giveUp(); return; }
+            settled = true;
+            clearTimeout(timer);
+            ccbGo(pop);
+        }, function () { clearTimeout(timer); giveUp(); });
+        return true;
+    }
+
     function ccbPop(id) { return id ? document.getElementById('ccb-popup-' + id) : null; }
 
     function ccbLinkId(el) {
@@ -1351,6 +1517,8 @@
         var n = 0;
         var finish = function () {
             ccbActivated[id] = true;
+            ccbReveal(pop);
+            setTimeout(function () { ccbReveal(pop); }, 400);
             for (var w = 0; w < waiting.length; w++) {
                 try { waiting[w](); } catch (e) {}
             }
@@ -1419,6 +1587,51 @@
         else window.addEventListener('load', later);
     }
 
+    /* Some email tools (BirdSend) keep their form hidden until their own script shows it, and
+       that script only looks once, as the page loads. A pop-up's form arrives later, so it would
+       stay hidden. If the pop-up has no email box showing, show the one the tool hid. */
+    function ccbReveal(pop) {
+        var box = pop && pop.querySelector('.ccb-pop__form');
+        if (!box) return;
+        var all = box.querySelectorAll('input[type="email"], input[name="email" i]');
+        for (var i = 0; i < all.length; i++) if (isShown(all[i])) return;
+        var em = box.querySelector('input[type="email"]') || box.querySelector('input[name="email" i]');
+        if (!em || safeClosest(em, TRAP)) return;
+        for (var el = em.parentElement; el && el !== box; el = el.parentElement) {
+            if (el.style && el.style.display === 'none') el.style.removeProperty('display');
+        }
+    }
+
+    /* Is there a form to fill in showing in this (open) pop-up? */
+    function ccbHasForm(pop) {
+        var root = ccbFormRoot(pop);
+        var em = root && emailField(root);
+        return !!(em && isShown(em));
+    }
+
+    /* The pop-up opened but the email tool showed no form (some hide it from people who already
+       signed up). Never leave the buyer stuck: someone we know goes straight on to the pre-filled
+       checkout; anyone else gets a link to carry on. */
+    function ccbNoForm(pop) {
+        if (ccbOpenPop !== pop || ccbGoing) return;
+        ccbReveal(pop);
+        if (ccbHasForm(pop)) return;
+        var box = pop.querySelector('.ccb-pop__form');
+        if (box && box.querySelector('iframe, getresponse-form')) return; // a form in a frame (or GetResponse's sealed form): we can't see it, but the visitor can
+        if (!isEmpty(current)) { ccbGo(pop); return; }
+        var url = pop.getAttribute('data-ccb-url') || '';
+        if (!box || !url || box.querySelector('.ccb-pop__skip')) return;
+        var p = document.createElement('p');
+        p.className = 'ccb-pop__skip';
+        p.style.cssText = 'text-align:center;margin:14px 0 0';
+        var a = document.createElement('a');
+        a.href = url;
+        a.textContent = 'Continue to checkout \u203a';
+        a.style.cssText = 'font-weight:700';
+        p.appendChild(a);
+        box.appendChild(p);
+    }
+
     /* The opt-in form in a pop-up: a <form> with an email box, or (for builders with no
        <form> tag) the block around the email box. */
     function ccbFormRoot(pop) {
@@ -1441,6 +1654,8 @@
         pop.classList.add('is-open');
         document.documentElement.classList.add('ccb-pop-locked');
         ccbOpenPop = pop;
+        ccbReveal(pop);
+        setTimeout(function () { ccbNoForm(pop); }, 2500);
         if (cfg.optin_prefill && !isEmpty(current)) {
             setTimeout(function () { fillOptins(current); }, 50);
             setTimeout(function () { fillOptins(current); }, 700);
@@ -1471,6 +1686,14 @@
         window.location.href = url;
     }
 
+    // Email tools whose forms must leave the page as normal, because they can ask for a
+    // captcha before they save a sign-up (sent in the background, the captcha is never seen
+    // and the sign-up is lost): BirdSend and AWeber.
+    var CCB_SEND_IN_PAGE = /(^|\.)(birdsend\.co|aweber\.com)$/i;
+    // Hidden fields such a form uses for the page to show after sign-up (AWeber: redirect and
+    // meta_redirect_onlist). They are pointed at the product's Cart Conversion Boost URL, so
+    // the tool sends the buyer on to the pre-filled checkout without any setting to change.
+    var CCB_REDIRECT_FIELDS = ['redirect', 'meta_redirect_onlist'];
     var CCB_OK = '[class*="success" i], [id*="success" i], [class*="thank" i], [class*="confirmation" i], .formkit-alert-success, .ml-form-successBody, #success-message, .wpcf7-mail-sent-ok, .gform_confirmation_message, .ff-message-success, .wpforms-confirmation-container';
     var CCB_BAD = '[class*="error" i], [class*="invalid" i], [role="alert"], .mce_inline_error, .wpcf7-not-valid-tip, .formkit-alert-error';
 
@@ -1584,6 +1807,19 @@
         silentShowWait();
         var t0 = Date.now();
         ccbActivate(pop, function poll() {
+            ccbReveal(pop);
+            // A GetResponse form: wait (briefly) for GetResponse to load its settings.
+            var gr = grFormIn(pop);
+            if (gr) {
+                if (Date.now() - t0 > 1500) grLookup(gr);
+                if (Object.prototype.hasOwnProperty.call(grForms, gr) || Date.now() - t0 > 6000) {
+                    if (silentRestore) silentRestore();
+                    if (!grSilent(pop, gr)) ccbOpen(pop);
+                    return;
+                }
+                setTimeout(poll, 100);
+                return;
+            }
             if (ccbFormRoot(pop) || Date.now() - t0 > 3000) {
                 if (silentRestore) silentRestore();
                 if (!ccbSilent(pop)) ccbOpen(pop);
@@ -1644,6 +1880,22 @@
             var a = document.createElement('a');
             a.href = action;
             if (a.hostname.toLowerCase() === window.location.hostname.toLowerCase()) return;
+            // BirdSend and AWeber can ask for a captcha before they save a sign-up. Sent in the
+            // background, the captcha would never be seen and the sign-up lost, so let the form go
+            // as normal: the tool shows its captcha if it needs one, then redirects to the Cart
+            // Conversion Boost URL (BirdSend: set as the form's Post-Submit redirect; AWeber: set
+            // here, in the form's own redirect fields).
+            if (CCB_SEND_IN_PAGE.test(a.hostname)) {
+                var to = pop.getAttribute('data-ccb-url') || '';
+                if (to) {
+                    if (!isEmpty(current)) to = appendParams(to, toCpccbParams(current));
+                    for (var r = 0; r < CCB_REDIRECT_FIELDS.length; r++) {
+                        var box = form.querySelector('input[type="hidden"][name="' + CCB_REDIRECT_FIELDS[r] + '"]');
+                        if (box) box.value = to;
+                    }
+                }
+                return;
+            }
         } catch (err) { return; }
         // A plain HTML form that would leave for the email tool's own page: send it quietly
         // in the background instead, then go on to the checkout.

@@ -242,12 +242,56 @@ class CPCCB_Popups
         return stripos($code, 'document.write') !== false;
     }
 
+    /**
+     * Run a form plugin's shortcode, and keep the styles and scripts it asks WordPress to load.
+     * The pop-up is added as the page finishes, after WordPress has printed them, so they are
+     * added to the pop-up itself (BirdSend's form styles, for example). Scripts already on the
+     * page are skipped when the pop-up loads.
+     */
+    private function run_shortcodes(string $code): string
+    {
+        $styles = function_exists('wp_styles') ? wp_styles() : null;
+        $scripts = function_exists('wp_scripts') ? wp_scripts() : null;
+        $s0 = $styles ? (array) $styles->queue : [];
+        $j0 = $scripts ? (array) $scripts->queue : [];
+        $code = do_shortcode($code);
+        $extra = '';
+        if ($styles) {
+            foreach (array_diff((array) $styles->queue, $s0) as $h) {
+                $dep = $styles->registered[$h] ?? null;
+                if ($dep && $dep->src && !in_array($h, (array) $styles->done, true)) {
+                    $extra .= '<link rel="stylesheet" href="' . esc_url(self::asset_url($dep->src, $dep->ver, $styles->base_url)) . '">';
+                }
+            }
+        }
+        if ($scripts) {
+            foreach (array_diff((array) $scripts->queue, $j0) as $h) {
+                $dep = $scripts->registered[$h] ?? null;
+                if ($dep && $dep->src && !in_array($h, (array) $scripts->done, true)) {
+                    $extra .= '<script src="' . esc_url(self::asset_url($dep->src, $dep->ver, $scripts->base_url)) . '"></script>';
+                }
+            }
+        }
+        return $extra . $code;
+    }
+
+    private static function asset_url(string $src, $ver, $base): string
+    {
+        if (!preg_match('#^(https?:)?//#i', $src)) {
+            $src = rtrim((string) $base, '/') . '/' . ltrim($src, '/');
+        }
+        if ($ver !== false && $ver !== null && $ver !== '') {
+            $src = add_query_arg('ver', $ver, $src);
+        }
+        return $src;
+    }
+
     public function render(int $id, array $p, bool $open = false): string
     {
         $p = array_merge(self::defaults(), $p);
         $code = (string) $p['code'];
         if (trim($code) !== '' && stripos($code, '[') !== false) {
-            $code = do_shortcode($code);
+            $code = $this->run_shortcodes($code);
         }
         $with_page = !empty($p['load_with_page']) || self::needs_page_load($code);
         $style = sprintf(
@@ -469,7 +513,7 @@ class CPCCB_Popups
                                         <option value="<?php echo (int) $pid; ?>" <?php selected((int) $p['product_id'], (int) $pid); ?>><?php echo esc_html($prod['name'] . '  (' . home_url('/cpccb/' . $pid) . ')'); ?></option>
                                     <?php endforeach; ?>
                                 </select>
-                                <p class="description">After they sign up, Cart Conversion Boost sends the buyer to this product's Cart Conversion Boost URL, pre-filled. You don't need to set a redirect in your email tool.</p>
+                                <p class="description">After they sign up, Cart Conversion Boost sends the buyer to this product's Cart Conversion Boost URL, pre-filled. You don't need to set a redirect in your email tool (except BirdSend: set its Post-Submit redirect to this Cart Conversion Boost URL, so BirdSend can show its captcha if it asks for one). AWeber forms are sent as normal too, so AWeber can show its captcha if it asks for one; Cart Conversion Boost sets their redirect for you. GetResponse forms work as they come too: paste in both parts of GetResponse's code (the Web Connect snippet and the form code).</p>
                             <?php else: ?>
                                 <p>Add a product on the <a href="<?php echo esc_url(admin_url('admin.php?page=cart-conversion-boost')); ?>">main settings page</a> first.</p>
                             <?php endif; ?></td></tr>

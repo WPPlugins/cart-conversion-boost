@@ -4,10 +4,10 @@ Tags: thrivecart, thrive themes, kit, convertkit, elementor
 Requires at least: 5.8
 Tested up to: 7.1.4
 Requires PHP: 8.0
-Stable tag: 0.0.8
+Stable tag: 0.0.13
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
-Author URL: https://Cart Conversion Boost.com/about/
+Author URL: https://cartconversionboost.com/about/
 
 Recover the 70.2% who never buy. Capture every ThriveCart checkout visitor before they disappear and remove the friction of typing their details twice
 
@@ -18,8 +18,8 @@ Recover the 70.2% who never buy. Capture every ThriveCart checkout visitor befor
 * **Thrive Themes** opt-in forms (Thrive Architect and Thrive Leads, including 2-step lightbox opt-ins)
 * **Kit (formerly ConvertKit)** forms on your WordPress site (Kit's embedded forms, the Kit plugin's Form block, and the Kit plugin's Form Builder block)
 * **Elementor Pro** forms and popups
-* **Any other opt-in form or page builder** - Flodesk, MailerLite, Mailchimp, Brevo, HubSpot, Contact Form 7, WPForms, Fluent Forms, Gravity Forms, Divi, Beaver Builder, Bricks and hand-written HTML forms - as long as the form sits on your page (not inside an iframe) and sends people to your Cart Conversion Boost URL
-* **"Buy" Button Pop-up (new)** - no pop-up builder? Cart Conversion Boost has its own. Tick/check it on, paste your email tool's opt-in form (Flodesk, MailerLite, Mailchimp, Brevo, a form plugin and others) and link any Buy button to `#ccb-popup-1`, or use the shortcode `[ccb_buy_button popup="1" text="Buy Now"]`. Visitors sign up in the pop-up and land on your pre-filled checkout; visitors you already know skip it (Silent opt-in, popup is never seen, but they do go into your cart-abandonment list). Ready-made "Order step" look with an editable headline, step cue and progress bar
+* **Any other opt-in form or page builder** - Flodesk, BirdSend, MailerLite, Mailchimp, ActiveCampaign, AWeber, GetResponse, Brevo, HubSpot, Contact Form 7, WPForms, Fluent Forms, Gravity Forms, Divi, Beaver Builder, Bricks and hand-written HTML forms - as long as the form sits on your page (not inside an iframe) and sends people to your Cart Conversion Boost URL
+* **"Buy" Button Pop-up (new)** - no pop-up builder? Cart Conversion Boost has its own. Tick/check it on, paste your email tool's opt-in form (Flodesk, BirdSend, MailerLite, ActiveCampaign, AWeber, GetResponse, Mailchimp, Brevo, a form plugin and others) and link any Buy button to `#ccb-popup-1`, or use the shortcode `[ccb_buy_button popup="1" text="Buy Now"]`. Visitors sign up in the pop-up and land on your pre-filled checkout; visitors you already know skip it (Silent opt-in, popup is never seen, but they do go into your cart-abandonment list). Ready-made "Order step" look with an editable headline, step cue and progress bar
 
 Take the customer details before they get to the shopping cart, so you can follow up, and convert more to completed sale, in case of cart abandonment.
 
@@ -32,7 +32,7 @@ NOTE: "Known customer" means your site already took their name and email.  That 
 * **One product** - one Cart Conversion Boost URL for one ThriveCart product. Its checkout can be on thrivecart.com, on your own checkout domain (for example pay.yourdomain.com), or embedded on one of your pages
 * **Auto-fills your Buy links** - on your pages, links to your product's ThriveCart checkout or to your Cart Conversion Boost URL get the visitor's details added automatically, so a 3-step funnel (opt-in, sales page, checkout) needs no special links
 * **Sitewide Identity Persistence** - For known customers, Sitewide Identity Persistence remembers the visitor across every page of your site for the rest of their visit, so the Buy button on any page opens a pre-filled checkout
-* **Opt-in pre-fill** - For known customers, pre-fill any of your opt-in forms with their name and email, so it's one click to continue
+* **Opt-in pre-fill** - For known customers, pre-fill any of your opt-in forms with their name and email, so it's one click to continue (GetResponse forms are the exception: GetResponse seals them off, so visitors type their details)
 * **Silent opt-in** - For known customers, when a visitor clicks a Buy button that would normally open a pop-up opt-in, the pop-up is not shown. Instead, its form is invisibly pre-filled in and submitted to your email system behind the scenes, so they still join your list for that form (for example your cart-abandonment list).  They never see the popup and the next thing they see is the pre-filled checkout
 * **Embedded and popup checkouts** - your product's ThriveCart checkout embedded on your own page is pre-filled too
 
@@ -97,7 +97,7 @@ No complex setup, integrations or third-party connectors required.
 ### Key Features ###
 
 * Automatically pass name and email to ThriveCart
-* Works with Thrive Themes, Kit (ConvertKit), Elementor, Flodesk and any other opt-in form or page builder on your page
+* Works with Thrive Themes, Kit (ConvertKit), Elementor, Flodesk, MailerLite, ActiveCampaign, AWeber, GetResponse, BirdSend and any other opt-in form or page builder on your page
 * Handles full name, first name and last name fields
 * Works with ThriveCart hosted, embedded and popup checkouts
 * Lightweight and fast
@@ -125,18 +125,18 @@ Any funnel using a Thrive Themes or Kit opt-in followed by a ThriveCart checkout
 
 * WordPress
 * ThriveCart account (Basic or Pro)
- 
+
 Optional:
-* Your own page builder and/or form builder - Works with Thrive Themes (Thrive Architect or Thrive Leads), Kit (ConvertKit), Elementor, Flodesk, MailerLite, MailChimp, Contact Form 7, ConvertBox, WP Forms, Gravity Forms and any opt-in form builder (excluding iframes).  
+* Your own page builder and/or form builder - Works with Thrive Themes (Thrive Architect or Thrive Leads), Kit (ConvertKit), Elementor, Flodesk, MailerLite, MailChimp, ActiveCampaign, AWeber, GetResponse, BirdSend, Contact Form 7, ConvertBox, WP Forms, Gravity Forms and any opt-in form builder (excluding iframes).
 * You can use the Cart Conversion Boost Pop-up Builder inside the plugin if you don't have a pop-up builder.
 
 
 == Silent Opt-in ==
 
-On your sales page, your Buy button should open up an onClick pop-up with the opt-in to start the order "Where should we sent your order details to?", and collect their name and email address. 
+On your sales page, your Buy button should open up an onClick pop-up with the opt-in to start the order "Where should we send your order details to?", and collect their name and email address.
 
-When Cart Conversion Boost already knows the visitor's name and email, (from a previous opt-in, or because they clicked an email link carrying their name and email [Note - we will show you how to do this link, if you don't already know] ) the pop-up is not shown. 
-Instead, the pop-up form is invisibly filled in and submitted for them.  Their details go to your email list (eg cart abandonment follow-up emails) and Cart Conversion Boost redirects them as usual to your ThriveCart checkout.  The next thing they see after clicking the Buy button is the pre-filled checkout. 
+When Cart Conversion Boost already knows the visitor's name and email, (from a previous opt-in, or because they clicked an email link carrying their name and email [Note - we will show you how to do this link, if you don't already know] ) the pop-up is not shown.
+Instead, the pop-up form is invisibly filled in and submitted for them.  Their details go to your email list (eg cart abandonment follow-up emails) and Cart Conversion Boost redirects them as usual to your ThriveCart checkout.  The next thing they see after clicking the Buy button is the pre-filled checkout.
 
 The Buy button pop-up will be shown (pre-filled where possible) if:
 
@@ -145,13 +145,13 @@ The Buy button pop-up will be shown (pre-filled where possible) if:
 * the form has a tick box (for example a consent box), a captcha, a drop-down, or a required field that cannot be filled from the visitor's name and email - the plugin never answers these for a visitor
 * Thrive Themes, Kit or Elementor rejects a value, or the hidden submit has not gone through after 12 seconds
 
-**Important:** the pop-up form's Target URL (Thrive), redirect address (Kit) or Redirect (Elementor) must be your Cart Conversion Boost URL, or the cart will not be pre-filled.
+**Important:** the pop-up form's Target URL (Thrive), redirect address (Kit) or Redirect (Elementor) must be your Cart Conversion Boost URL, or the cart will not be pre-filled. The "Buy" Button Pop-up does this for you.
 
 Kit pop-up forms that open on a timer, on scroll or on exit are shown as normal, as are Thrive Leads boxes that open on exit. You can switch the feature off on the settings page.
 
 == Installation ==
 
-See the installation video at https://Cart Conversion Boost.com/how-to-use-thrive-conversion-boost-plugin/
+See the installation video at https://cartconversionboost.com/how-to-use-cart-conversion-boost-plugin/
 
 [vimeo https://vimeo.com/1197791267]
 
@@ -173,14 +173,14 @@ MAKE SURE that form values (name and email) are sent from the opt-in form to the
 
 **Elementor Pro form:** in the form's Actions After Submit, add Redirect and paste your Cart Conversion Boost URL. The name and email are added automatically.
 
-**Other opt-in forms on your page** (Flodesk, MailerLite, Mailchimp, Brevo, HubSpot, Contact Form 7, WPForms, Fluent Forms, Gravity Forms, Divi and others): set the form to send people to your Cart Conversion Boost URL after they sign up. Flodesk: in the form's settings choose On success > Redirect and paste your Cart Conversion Boost URL. The plugin finds the name and email boxes by their labels, so keep labels such as "First name" and "Email". Forms shown inside an iframe (for example Typeform, Jotform or Google Forms) cannot be read by any plugin on your page, so they are not supported. Mailchimp's standard embed code opens a new tab - that works too: the name and email are passed across to the new tab. ConvertBox: redirect to your Cart Conversion Boost URL with the form fields passed in the URL as email and name.
+**Other opt-in forms on your page** (Flodesk, BirdSend, MailerLite, Mailchimp, ActiveCampaign, AWeber, GetResponse, Brevo, HubSpot, Contact Form 7, WPForms, Fluent Forms, Gravity Forms, Divi and others): set the form to send people to your Cart Conversion Boost URL after they sign up. Flodesk: in the form's settings choose On success > Redirect and paste your Cart Conversion Boost URL. BirdSend: install BirdSend's WordPress plugin and connect it, put the form on your page with its shortcode (for example [birdsend form=123]), and in the form's Post-Submit choose a redirect and paste your Cart Conversion Boost URL. In the form's Display Trigger, untick "Don't show if submitted in the last 30 days", or people who have already signed up will not see the form. MailerLite: use the JavaScript embed, turn off reCAPTCHA on the form (MailerLite switches it on for new forms) and add a Name field (new MailerLite forms ask for an email only). ActiveCampaign: set On Submit to Open URL with your Cart Conversion Boost URL. AWeber: set the form's Thank You page to a custom page with your Cart Conversion Boost URL. GetResponse: see "Using GetResponse?" below. The plugin finds the name and email boxes by their labels, so keep labels such as "First name" and "Email". Forms shown inside an iframe (for example Typeform, Jotform or Google Forms) cannot be read by any plugin on your page, so they are not supported. Mailchimp's standard embed code opens a new tab - that works too: the name and email are passed across to the new tab. ConvertBox: redirect to your Cart Conversion Boost URL with the form fields passed in the URL as email and name.
 
 **3-step funnel (squeeze lead magnet opt-in, then sales page, then checkout):**
 
-Send the squeeze page opt-in to your sales page and include form values (Thrive: tick "Send form values"; Kit: redirect to your sales page, or show Kit's success message on the same page). 
-When someone clicks on your sales page Buy button, if you want to put them into a separate email list for cart abandonment, different from your squeeze opt-in list (this is wise), then add a pop-up opt-in form to that Buy button (use the Cart Conversion Boost Buy button pop-up, or your own pop-up builder like Thrive or Elementor etc).  This opt-in form needs to send to your Cart Conversion Boost URL and include form values. 
+Send the squeeze page opt-in to your sales page and include form values (Thrive: tick "Send form values"; Kit: redirect to your sales page, or show Kit's success message on the same page).
+When someone clicks on your sales page Buy button, if you want to put them into a separate email list for cart abandonment, different from your squeeze opt-in list (this is wise), then add a pop-up opt-in form to that Buy button (use the Cart Conversion Boost Buy button pop-up, or your own pop-up builder like Thrive or Elementor etc).  This opt-in form needs to send to your Cart Conversion Boost URL and include form values.
 
-If you don't want to set up a separate email list for cart abandonment, and only use the email list from your squeeze opt-in, then this sales page Buy button can either link directly to your ThriveCart product URL or to your Cart Conversion Boost URL.  The visitor's name and email are added automatically, and the ThriveCart checkout gets pre-filled with their name and email. 
+If you don't want to set up a separate email list for cart abandonment, and only use the email list from your squeeze opt-in, then this sales page Buy button can either link directly to your ThriveCart product URL or to your Cart Conversion Boost URL.  The visitor's name and email are added automatically, and the ThriveCart checkout gets pre-filled with their name and email.
 
 **What to save as your product's ThriveCart Checkout URL:**
 
@@ -202,11 +202,36 @@ Tick "Buy" Button Pop-up on the settings page, then open Cart Conversion Boost -
 
 = Does it work with my form builder? =
 
-Almost certainly. The plugin reads the name and email boxes of any opt-in form on your page, whichever tool made it: Thrive, Kit, Elementor, Flodesk, MailerLite, Mailchimp, Brevo, HubSpot, Contact Form 7, WPForms, Fluent Forms, Gravity Forms, Divi, Beaver Builder, Bricks or your own HTML. It finds the boxes by their names, browser hints or the labels your visitors see, and it never touches hidden anti-spam boxes. The exception is a form shown inside an iframe (Typeform, Jotform, Google Forms): no plugin can read those. Silent opt-in (skipping the Buy-button pop-up) works with Thrive Architect, Thrive Leads, Kit and Elementor Pro pop-ups.
+Almost certainly. The plugin reads the name and email boxes of any opt-in form on your page, whichever tool made it: Thrive, Kit, Elementor, Flodesk, BirdSend, MailerLite, Mailchimp, ActiveCampaign, AWeber, GetResponse, Brevo, HubSpot, Contact Form 7, WPForms, Fluent Forms, Gravity Forms, Divi, Beaver Builder, Bricks or your own HTML. It finds the boxes by their names, browser hints or the labels your visitors see, and it never touches hidden anti-spam boxes. The exception is a form shown inside an iframe (Typeform, Jotform, Google Forms): no plugin can read those. Silent opt-in (skipping the Buy-button pop-up) works with Thrive Architect, Thrive Leads, Kit and Elementor Pro pop-ups, and with the "Buy" Button Pop-up holding a form from Flodesk, MailerLite, ActiveCampaign, AWeber, GetResponse or another email tool. GetResponse forms work too, but they cannot be pre-filled (see "Using GetResponse?").
 
 = An Elementor form says my submission "seems like spam". Is that Cart Conversion Boost? =
 
 No. That message comes from Akismet, the spam filter that Elementor Pro forms use when the Akismet plugin is active on your site. Cart Conversion Boost never blocks or rejects a form. If real sign-ups are being turned away, open the form in Elementor, go to Content > Akismet Spam Protection, and switch it off for that form (or add another spam check, such as Elementor's honeypot field).
+
+= Using BirdSend? =
+
+It works with BirdSend's in-content forms, on your page or inside the "Buy" Button Pop-up. Install BirdSend's WordPress plugin and connect it to your BirdSend account, then:
+
+* Add the form with its shortcode, for example `[birdsend form=123]` (on your page, or pasted into the pop-up's "Your opt-in form" box).
+* In BirdSend, open the form - Post-Submit - and redirect to your Cart Conversion Boost URL. BirdSend sometimes asks a visitor to complete a captcha before it saves a sign-up; with the redirect set, the visitor sees the captcha if it appears, then goes on to your pre-filled checkout, and the sign-up is saved.
+* In Form Setup - Display Trigger, untick "Don't show if submitted in the last 30 days" (it is ticked when you create a form). Otherwise BirdSend hides the form from anyone who signed up in the last 30 days, and your returning buyers, the ones Cart Conversion Boost already knows, see no form on the page.
+* BirdSend forms come with a consent tick box ("We will also send you emails about our products and special offers"). Cart Conversion Boost never ticks a consent box for anyone, so with that box in the form, Silent opt-in shows the pop-up (pre-filled) instead of skipping it, and the visitor ticks it and clicks once. If your sign-up wording and privacy policy mean you don't need that box, you can remove it from the form in BirdSend, and Silent opt-in then skips the pop-up as usual. Whether you need it depends on where you and your buyers are, so check your own consent rules.
+
+= Using MailerLite? =
+
+Use MailerLite's JavaScript embed (the Universal snippet plus the form code), on your page or pasted into the "Buy" Button Pop-up. Turn off reCAPTCHA on the form: MailerLite switches it on for new forms, and with it on, Silent opt-in shows the pop-up instead of skipping it. Add a Name field too: new MailerLite forms ask for an email only. For a form on your page, set its success page to redirect to your Cart Conversion Boost URL; in the pop-up you don't need a redirect.
+
+= Using ActiveCampaign? =
+
+In the "Buy" Button Pop-up, leave the form's On Submit as "Show thank you": Cart Conversion Boost sees the thank-you message and sends the buyer to the pre-filled checkout. For a form on your page that should go straight to the checkout, set On Submit to "Open URL" with your Cart Conversion Boost URL (for a 3-step funnel squeeze page, your sales page).
+
+= Using AWeber? =
+
+For a form on your page, set its Thank You page to a custom page with your Cart Conversion Boost URL. In the "Buy" Button Pop-up there is nothing to set: Cart Conversion Boost points AWeber's thank-you page at your Cart Conversion Boost URL. After a few sign-ups from the same browser AWeber can ask for a captcha before it saves a sign-up; the visitor sees it, completes it and lands on the pre-filled checkout, so the sign-up is saved.
+
+= Using GetResponse? =
+
+GetResponse's current forms ("Embedded in a page", made under Forms and popups) work on your page, in the "Buy" Button Pop-up and with Silent opt-in. Paste both parts of GetResponse's code: the Web Connect code and the form code. In the pop-up, leave Success view on "Show thank you page"; Cart Conversion Boost sends the buyer to the pre-filled checkout. On your page, set Success view to "Redirect to another page or site" with your Cart Conversion Boost URL (or your sales page, for a 3-step funnel); GetResponse opens it in a new tab and the details carry over. GetResponse seals its forms off from the rest of your page, so they cannot be pre-filled: visitors type their details. Silent opt-in sends the sign-up for a visitor you already know when the form asks only for a name and email, with no captcha or consent box; otherwise the pop-up is shown.
 
 = Does this plugin require ThriveCart? =
 
@@ -214,13 +239,13 @@ Yes. This plugin is designed specifically to work with ThriveCart checkout pages
 
 = Which opt-in forms does it work with? =
 
-Thrive, Kit, Elementor, Flodesk, MailerLite, Mailchimp, Brevo, HubSpot, Contact Form 7, WPForms, Fluent Forms, Gravity Forms, Divi, Beaver Builder, Bricks or your own HTML.  
+Thrive, Kit, Elementor, Flodesk, BirdSend, MailerLite, Mailchimp, ActiveCampaign, AWeber, GetResponse, Brevo, HubSpot, Contact Form 7, WPForms, Fluent Forms, Gravity Forms, Divi, Beaver Builder, Bricks or your own HTML.
 If you want us to add your opt-in form platform to this plugin, contact us to request it.
 
 = What data is passed to ThriveCart? =
 
 * Email address
-* Full name, first name and last name (whichever your opt-in form collects - see "First Name, Last Name and Full Name" above)
+* Full name, first name and last name (whichever your opt-in form collects - see "First Name, Last Name and Full Name" section below)
 
 = My Kit form only asks for a first name. Will the checkout still work? =
 
@@ -232,7 +257,7 @@ You use this free version OR the Pro version - the Pro version is available at C
 
 = Does this store user data or use cookies? =
 
-No cookies are used and no visitor data is stored on your server. The name and email are kept in the visitor's browser session storage so your checkout can be pre-filled during the same visit. Browser session storage is cleared when the visitor closes the browser tab or window, and the data is never sent to us or any third party. See "Privacy, Cookies and Browser Storage" above for details.
+No cookies are used and no visitor data is stored on your server. The name and email are kept in the visitor's browser session storage so your checkout can be pre-filled during the same visit. Browser session storage is cleared when the visitor closes the browser tab or window, and the data is never sent to us or any third party. See "Privacy, Cookies and Browser Storage" section below for details.
 
 = Does this require coding? =
 
@@ -274,6 +299,26 @@ A note on privacy law: UK and EU rules (PECR and the ePrivacy Directive) cover a
 
 
 == Changelog ==
+
+= 0.0.13 =
+* New: GetResponse forms now work. GetResponse's current forms (in the "Buy" Button Pop-up or on the page) are sealed off from other scripts, so Cart Conversion Boost could not read them and the checkout opened empty. It now reads the sign-up GetResponse sends, so the buyer's name and email are remembered and, from the pop-up, the buyer goes on to the pre-filled checkout. Nothing to change in GetResponse.
+* New: Silent opt-in works with GetResponse forms that ask only for a name and email. A visitor you already know is signed up to your GetResponse list and sent to the checkout. A GetResponse form with a captcha, a consent box or any other field is always shown.
+* Fix: a GetResponse form in the pop-up is no longer mistaken for a pop-up with no form.
+* Improved: readme setup notes for MailerLite, ActiveCampaign, AWeber and GetResponse, and Silent opt-in now listed for the "Buy" Button Pop-up.
+
+= 0.0.12 =
+* Fix: AWeber forms in the "Buy" Button Pop-up (and with Silent opt-in) are now sent as normal instead of in the background. After a few sign-ups AWeber can ask for a captcha; sent in the background it was never seen and the sign-up was lost. Now the visitor sees it if it appears, and the sign-up is saved.
+* Improved: Cart Conversion Boost points the AWeber form's own thank-you page at your Cart Conversion Boost URL, so the buyer still goes on to the pre-filled checkout. Nothing to change in AWeber.
+
+= 0.0.10 =
+* Improved: BirdSend forms in the "Buy" Button Pop-up are now sent as normal instead of in the background, so if BirdSend asks for a captcha the visitor sees it and the sign-up is saved. Set the BirdSend form's Post-Submit redirect to your Cart Conversion Boost URL.
+* Improved: the pop-up settings page says when an email tool needs its own redirect set (BirdSend).
+* New: readme section "Using BirdSend?".
+
+= 0.0.9 =
+* Improved: "Buy" Button Pop-up now works with BirdSend forms. BirdSend (and any tool that keeps its form hidden until its own script shows it) now shows its form inside the pop-up.
+* Improved: a form added to a pop-up with a shortcode now keeps its own styles (they were left off).
+* Improved: if a pop-up opens with no form to fill in (some email tools hide their form from people who already signed up), a visitor you already know goes straight on to the pre-filled checkout, and anyone else sees a "Continue to checkout" link, so nobody gets stuck.
 
 = 0.0.8 =
 * New: "Buy" Button Pop-up. Cart Conversion Boost's own click-to-open pop-up for sites with no pop-up builder: it holds any embedded opt-in form (Flodesk, MailerLite, Mailchimp, Brevo, Kit, form plugins and others) inside this pop-up. Switch it on with the new tick box on the settings page, then set it up under Cart Conversion Boost - "Buy" Button Pop-ups. The free version has one pop-up.
@@ -328,6 +373,18 @@ A note on privacy law: UK and EU rules (PECR and the ePrivacy Directive) cover a
 * Initial release
 
 == Upgrade Notice ==
+
+= 0.0.13 =
+GetResponse: forms now work in the "Buy" Button Pop-up, on the page and with Silent opt-in.
+
+= 0.0.12 =
+AWeber: pop-up and Silent opt-in sign-ups are no longer lost when AWeber asks for a captcha.
+
+= 0.0.10 =
+BirdSend: pop-up sign-ups are no longer lost when BirdSend asks for a captcha.
+
+= 0.0.9 =
+"Buy" Button Pop-up: works with BirdSend forms, and never leaves a buyer stuck if a form is hidden.
 
 = 0.0.8 =
 New: "Buy" Button Pop-up, a click-to-open pop-up for any opt-in form, with pre-fill and silent opt-in.  For if you don't have your own popup creator.
