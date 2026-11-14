@@ -48,10 +48,8 @@ class CPCCB_Popups
 
     private function licensed(): bool
     {
-        if (!self::IS_PRO) {
-            return true;
-        }
-        return function_exists('cplm_client_is_licensed') && cplm_client_is_licensed();
+        // The free version has no licence: pop-ups are always available.
+        return true;
     }
 
     public function is_on(): bool

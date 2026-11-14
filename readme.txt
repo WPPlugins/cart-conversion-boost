@@ -4,7 +4,7 @@ Tags: thrivecart, thrive themes, kit, convertkit, elementor
 Requires at least: 5.8
 Tested up to: 7.1.4
 Requires PHP: 8.0
-Stable tag: 0.0.13
+Stable tag: 0.0.14
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Author URL: https://cartconversionboost.com/about/
@@ -257,7 +257,7 @@ You use this free version OR the Pro version - the Pro version is available at C
 
 = Does this store user data or use cookies? =
 
-No cookies are used and no visitor data is stored on your server. The name and email are kept in the visitor's browser session storage so your checkout can be pre-filled during the same visit. Browser session storage is cleared when the visitor closes the browser tab or window, and the data is never sent to us or any third party. See "Privacy, Cookies and Browser Storage" section below for details.
+No cookies are used and no visitor data is stored on your server. The name and email are kept in the visitor's browser session storage so your checkout can be pre-filled during the same visit. Browser session storage is cleared when the visitor closes the browser tab or window, and the data is never sent to us. It is only passed to your ThriveCart checkout and your own email provider. See the "Privacy, Cookies and Browser Storage" and "External services" sections below for details.
 
 = Does this require coding? =
 
@@ -280,11 +280,11 @@ On the ThriveCart side, whether your checkout shows one "full name" box or separ
 
 ### Privacy, Cookies and Browser Storage ###
 
-Cart Conversion Boost does not set any cookies, stores nothing on your server, and does not send visitor data to us or to any third party.
+Cart Conversion Boost does not set any cookies, stores nothing on your server, and does not send visitor data to us. We never see, collect or receive your visitors' names or email addresses. The details only ever go where you have set them to go: your ThriveCart checkout and your own email provider (see "External services" at the end of this readme).
 
 To pre-fill checkouts after a Kit form or another on-page opt-in form, and across pages with Sitewide Identity Persistence, the visitor's name and email are kept in the browser's session storage (sessionStorage). This browser session storage:
 
-* stays in the visitor's own browser and is never sent to us or shared with any third party
+* stays in the visitor's own browser and is never sent to us
 * can only be read by your own website
 * is cleared when the visitor closes the browser tab or window
 * is never used for tracking, analytics or advertising
@@ -299,6 +299,12 @@ A note on privacy law: UK and EU rules (PECR and the ePrivacy Directive) cover a
 
 
 == Changelog ==
+
+= 0.0.14 =
+* Fix: Silent opt-in now works with Thrive Leads 11.3. Thrive Leads 11.3 opens its ThriveBoxes and its pop-ups set to open "On Click" in a new way, so the Silent opt-in never started and the box opened pre-filled instead. A visitor you already know now goes straight from your Buy button to the pre-filled checkout again.
+* Fix: after a visitor signs up in a Thrive Leads or Thrive Architect opt-in that goes straight to your Cart Conversion Boost URL, the site now remembers them (Sitewide Identity Persistence). Before, the checkout was pre-filled but your other Buy links and opt-ins were not if the visitor came back to your site.
+* Improved: the readme now has an "External services" section listing where a visitor's details are passed (your ThriveCart checkout and your own email provider) and when. Nothing is ever sent to us.
+* Tidied: removed a licence check from the free version's code that was never used there. Nothing changes in how the plugin works.
 
 = 0.0.13 =
 * New: GetResponse forms now work. GetResponse's current forms (in the "Buy" Button Pop-up or on the page) are sealed off from other scripts, so Cart Conversion Boost could not read them and the checkout opened empty. It now reads the sign-up GetResponse sends, so the buyer's name and email are remembered and, from the pop-up, the buyer goes on to the pre-filled checkout. Nothing to change in GetResponse.
@@ -374,6 +380,9 @@ A note on privacy law: UK and EU rules (PECR and the ePrivacy Directive) cover a
 
 == Upgrade Notice ==
 
+= 0.0.14 =
+Thrive Leads 11.3: Silent opt-in works again, and visitors who sign up in a Thrive opt-in are remembered across your site.
+
 = 0.0.13 =
 GetResponse: forms now work in the "Buy" Button Pop-up, on the page and with Silent opt-in.
 
@@ -414,3 +423,42 @@ This plugin is licensed under the GPLv2 or later.
 == Additional Notes ==
 
 If you are using the Pro version of Cart Conversion Boost, please deactivate and delete it before activating this free version to avoid conflicts.
+
+== External services ==
+
+Cart Conversion Boost has no server of its own and never sends anything to us. To do its job it passes a visitor's details to services that you, the site owner, have chosen and set up. This section lists each one, what is sent and when.
+
+= ThriveCart (your checkout) =
+
+What it is used for: pre-filling the name and email boxes on your ThriveCart checkout.
+
+What is sent and when: when a visitor clicks one of your Buy links, or is sent on from your opt-in form through your Cart Conversion Boost URL, their email address and name (full name, first name and last name, whichever are known) are added to the address of your ThriveCart checkout page. Nothing is sent until the visitor goes to the checkout.
+
+ThriveCart terms: https://legal.thrivecart.com/platform/terms/
+ThriveCart privacy policy: https://legal.thrivecart.com/platform/privacy/
+
+= Your email provider (through your own opt-in form) =
+
+What it is used for: adding a buyer to your own list when they click Buy, without asking them to type their details a second time (Silent opt-in and the "Buy" Button Pop-up).
+
+What is sent and when: only if you switch on Silent opt-in or use the "Buy" Button Pop-up. When a visitor who has already given their name and email on your site clicks your Buy button, the plugin fills in your own opt-in form with those details and submits it for them. Your form then sends the details to whichever email provider you connected it to (for example Kit, MailerLite, Mailchimp, ActiveCampaign, AWeber, BirdSend, Flodesk or GetResponse), exactly as if the visitor had pressed the form's button. The plugin never ticks a consent box or answers a captcha for a visitor.
+
+Which provider receives the details, and what it does with them, depends on the form you chose. Please see your provider's own terms and privacy policy.
+
+= GetResponse =
+
+What it is used for: Silent opt-in when your pop-up holds a GetResponse form. GetResponse forms are sealed off from other scripts, so the plugin cannot press the form's button. It sends the sign-up to GetResponse itself.
+
+What is sent and when: only if you use a GetResponse form in the "Buy" Button Pop-up with Silent opt-in on, and only for a form that asks for a name and email with no captcha, consent box or other field. When a visitor you already know clicks Buy, the plugin sends their name and email to GetResponse, with the details of your form and list, to add them to your GetResponse list. The plugin also reads your form's settings from GetResponse. No visitor details are sent with that request.
+
+GetResponse terms: https://www.getresponse.com/legal
+GetResponse privacy policy: https://www.getresponse.com/legal/privacy
+
+= Kit (ConvertKit) =
+
+What it is used for: checking where your Kit form sends people after they subscribe, so Silent opt-in only runs for a form that leads to your checkout.
+
+What is sent and when: only if Silent opt-in is on and the page has one of Kit's current forms. For a visitor you already know, the plugin reads that form's settings file from Kit (kit.com). No visitor details and no cookies are sent with that request. If the visitor then clicks Buy, their details reach Kit through your Kit form, as described under "Your email provider" above.
+
+Kit terms: https://kit.com/terms
+Kit privacy policy: https://kit.com/privacy

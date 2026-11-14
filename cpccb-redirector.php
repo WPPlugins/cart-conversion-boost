@@ -5,7 +5,7 @@
  * Author: Cart Conversion Boost
  * Author URI: https://cartconversionboost.com/about/
  * Plugin URI: https://cartconversionboost.com
- * Version: 0.0.13
+ * Version: 0.0.14
  * License: GPLv2 or later
  * License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  * Requires PHP: 8.0

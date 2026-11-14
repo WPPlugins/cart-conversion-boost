@@ -628,7 +628,13 @@
         for (var up = 0; el && el !== document.body && up < 8; up++, el = el.parentElement) {
             if (el.tagName === 'FORM') { capture(el); return; }
             var em = emailField(el);
-            if (em) { if (!em.form) capture(el); return; }
+            if (em) {
+                // No <form> tag: read the block. A form whose own button this is (Thrive Leads and
+                // Thrive Architect send by AJAX from a link, with no submit event): read that form.
+                if (!em.form) capture(el);
+                else if (em.form.contains(btn)) capture(em.form);
+                return;
+            }
         }
     }, true);
 
@@ -646,7 +652,8 @@
      *
      * Works with three kinds of pop-up, each opened in its own way:
      * - Thrive Architect lightbox  (Thrive's "thrive_lightbox" action)
-     * - Thrive Leads 2-step lightbox / ThriveBox  (TL_Front.open_two_step_lightbox)
+     * - Thrive Leads 2-step lightbox / ThriveBox / pop-up opened "On Click"
+     *   (TL_Front.open_lightbox; TL_Front.open_two_step_lightbox in older Thrive Leads)
      * - Kit (ConvertKit) modal form opened by a link or button  (data-formkit-toggle)
      *
      * "A checkout" means: a Cart Conversion Boost URL, a ThriveCart checkout on
@@ -1100,12 +1107,20 @@
         box.setAttribute(SILENT_HIDE, '1');
     }
 
-    /* 2. Thrive Leads 2-step lightbox (ThriveBox). Thrive Leads opens it with
-          TL_Front.open_two_step_lightbox(lightbox, clickEvent). */
+    /* 2. Thrive Leads 2-step lightbox (ThriveBox) and pop-up with the "On Click" display rule.
+          Older Thrive Leads opens a ThriveBox with TL_Front.open_two_step_lightbox(lightbox, clickEvent).
+          Thrive Leads 11.3 opens both through TL_Front.open_lightbox(lightbox, event), and keeps
+          open_two_step_lightbox only as another name for it. So both names are wrapped. */
     function silentWrapLeads() {
         var tl = window.TL_Front;
-        if (!tl || typeof tl.open_two_step_lightbox !== 'function' || tl.open_two_step_lightbox.cpccbSilent) return;
-        var original = tl.open_two_step_lightbox;
+        if (!tl) return;
+        silentWrapLeadsFn(tl, 'open_lightbox');
+        silentWrapLeadsFn(tl, 'open_two_step_lightbox');
+    }
+
+    function silentWrapLeadsFn(tl, name) {
+        if (typeof tl[name] !== 'function' || tl[name].cpccbSilent) return;
+        var original = tl[name];
         var wrapped = function (target, ev) {
             var self = this, args = arguments;
             var stop = function () {
@@ -1113,7 +1128,11 @@
             };
             try {
                 // Only for a box the visitor has just clicked to open (never an exit-intent or timed one).
+                // Never a box that Thrive is only switching to another state of, or one opened by
+                // an event that is not a click (scroll, timer, exit intent).
                 var clicked = !(ev && ev.tve_trigger === 'exit') && (Date.now() - silentClickAt) < 2000;
+                if (window.tve_lb_switch_state) clicked = false;
+                if (ev && ev.type && !/^(click|mouseup|touchend|pointerup)$/.test(ev.type)) clicked = false;
                 if (silentOn && clicked) {
                     if (silentBusy) { stop(); return; }
                     if (silentReady()) {
@@ -1136,7 +1155,7 @@
             return original.apply(self, args);
         };
         wrapped.cpccbSilent = true;
-        tl.open_two_step_lightbox = wrapped;
+        tl[name] = wrapped;
     }
 
     /* Hide something with a style rule its own script does not reset. Returns the function that shows it again. */
