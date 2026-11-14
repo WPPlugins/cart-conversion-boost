@@ -428,7 +428,11 @@
     function fillOptins(id) {
         if (isEmpty(id)) return;
         var roots = optinRoots();
-        for (var i = 0; i < roots.length; i++) fillForm(roots[i], id);
+        for (var i = 0; i < roots.length; i++) {
+            var adapter = adapterFor(roots[i]);
+            adapter.fill(roots[i], id);
+            ccbDebug('pre-filled an opt-in form, adapter: ' + adapter.id);
+        }
     }
 
     /* ------------------------------------------------------------------
@@ -598,9 +602,143 @@
         return normalise({ email: email, first: first, last: last, full: full });
     }
 
+    /* ------------------------------------------------------------------
+     * Form adapters.
+     *
+     * Everything Cart Conversion Boost knows about one tool lives in that tool's
+     * adapter, and the rest of this file only ever asks the adapter:
+     *   match(form)        is this form (or block) mine?
+     *   read(form)         the visitor's details typed into it
+     *   fill(form, id)     pre-fill it for a known visitor
+     *   silentForm(root)   the form inside this pop-up, if Silent opt-in may send it
+     *   rejected(form)     did the tool refuse what was sent?
+     *   needsVisitor(form) does the tool now need the visitor (a human check, say)?
+     *   submit(form, run)  send it the way the tool expects
+     *   openers            how its pop-ups are opened: each one hooks a way in
+     *   onClick(e, el)     for tools whose pop-up is opened by a plain click
+     * The generic adapter comes last and handles any other opt-in form. A tool's
+     * adapter only says what it does differently.
+     * ------------------------------------------------------------------ */
+    var GENERIC_ADAPTER = {
+        id: 'generic',
+        match: function () { return true; },
+        read: function (form) { return readAnyForm(form); },
+        fill: function (form, id) { fillForm(form, id); }
+    };
+
+    var ADAPTERS = [
+        {
+            id: 'kit',
+            match: function (form) { return isKitForm(form); },
+            read: function (form) { return readKitForm(form); },
+            fill: function (form, id) { fillForm(form, id); },
+            silentForm: function (form) { return silentKitForm(form); },
+            // Kit lists problems in its errors element.
+            rejected: function (form) {
+                var errors = form.querySelector('[data-element="errors"]');
+                return !!errors && !!errors.textContent.trim();
+            },
+            // Kit sometimes needs the visitor (a "confirm you are human" check, a consent box, or its
+            // recommendations). It puts that inside the pop-up, so the pop-up has to be shown.
+            needsVisitor: function (form) { return !!form.parentNode && !!form.parentNode.querySelector('iframe'); },
+            // Our own capture() hears this too, and keeps the details for the checkout link.
+            submit: function (form) { form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); },
+            openers: [],
+            onClick: function (e, el) { silentKitClick(e, el); }
+        },
+        {
+            id: 'thrive',
+            match: function (form) { return !!(form && form.closest && form.closest('.thrv_lead_generation')); },
+            read: function (form) { return readAnyForm(form); },
+            fill: function (form, id) { fillForm(form, id); },
+            silentForm: function (box) { return silentThriveForm(box); },
+            // Thrive marks a box it will not accept with "tve-lg-error".
+            rejected: function (form) { return !!form.querySelector('.tve-lg-error'); },
+            needsVisitor: function () { return false; },
+            submit: function (form, run) {
+                var submit = form.querySelector('.tve-form-button-submit') || form.querySelector('input[type="submit"], button[type="submit"], button:not([type])');
+                if (!submit) { run.giveUp(); return; }
+                submit.click();
+            },
+            // Thrive Architect lightboxes, and Thrive Leads ThriveBoxes and "On Click" pop-ups.
+            openers: [function () { silentWrap(); }, function () { silentWrapLeads(); }]
+        },
+        {
+            id: 'elementor',
+            match: function (form) { return !!(form && form.matches && safeMatches(form, 'form.elementor-form')); },
+            read: function (form) { return readAnyForm(form); },
+            fill: function (form, id) { fillForm(form, id); },
+            silentForm: function (form) { return silentElementorForm(form); },
+            rejected: function (form) { return !!form.querySelector('.elementor-message-danger, .elementor-error'); },
+            needsVisitor: function () { return false; },
+            // Elementor attaches its own submit handler as the popup is built: wait for it, then submit.
+            submit: function (form, run) {
+                var tries = 0;
+                var send = function () {
+                    if (run.settled()) return;
+                    var events = window.jQuery && window.jQuery._data ? window.jQuery._data(form, 'events') : null;
+                    if (events && events.submit) {
+                        form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+                        return;
+                    }
+                    if (++tries > 60) { run.giveUp(); return; }
+                    setTimeout(send, 50);
+                };
+                send();
+            },
+            openers: [function () { silentWrapElementor(); }]
+        }
+    ];
+
+    /* Cart Conversion Boost's own "Buy" Button Pop-up, whatever form it holds: press the
+       form's own button; on success we go to the checkout. ccbWatch reports a rejected form itself. */
+    var POPUP_ADAPTER = {
+        id: 'ccb',
+        rejected: function () { return false; },
+        needsVisitor: function () { return false; },
+        submit: function (form, run) {
+            ccbWatch(run.pop, form, run.giveUp);
+            if (!ccbSubmit(form)) run.giveUp();
+        }
+    };
+
+    /* The adapter for a form (or a block with no <form> tag). */
+    function adapterFor(form) {
+        for (var i = 0; i < ADAPTERS.length; i++) {
+            try { if (ADAPTERS[i].match(form)) return ADAPTERS[i]; } catch (e) {}
+        }
+        return GENERIC_ADAPTER;
+    }
+
+    function adapterById(id) {
+        if (id === 'ccb') return POPUP_ADAPTER;
+        for (var i = 0; i < ADAPTERS.length; i++) if (ADAPTERS[i].id === id) return ADAPTERS[i];
+        return GENERIC_ADAPTER;
+    }
+
+    /* Hook every way a tool opens its pop-ups. Safe to call again: each hook is only placed once. */
+    function installOpeners() {
+        for (var i = 0; i < ADAPTERS.length; i++) {
+            var openers = ADAPTERS[i].openers || [];
+            for (var j = 0; j < openers.length; j++) {
+                try { openers[j](); } catch (e) {}
+            }
+        }
+    }
+
+    /* For a site owner checking their own setup: add ?ccb_debug=1 to the page address and
+       open the browser console. Nothing is shown to visitors. */
+    var ccbDebugOn = /[?&]ccb_debug=1(&|$)/.test(window.location.search);
+    function ccbDebug() {
+        if (!ccbDebugOn || !window.console || !console.log) return;
+        try { console.log.apply(console, ['[Cart Conversion Boost]'].concat([].slice.call(arguments))); } catch (e) {}
+    }
+
     function capture(form) {
         if (!form || !form.querySelector) return;
-        var id = isKitForm(form) ? readKitForm(form) : readAnyForm(form);
+        var adapter = adapterFor(form);
+        var id = adapter.read(form);
+        ccbDebug('form submitted, adapter: ' + adapter.id + (id && id.email ? ', details read' : ', no email found'));
         if (!id || !id.email || id.email.indexOf('@') === -1) return;
         // Same person as we already know (same email): keep the parts of their name
         // this form does not ask for (Kit forms usually ask for a first name only).
@@ -1016,21 +1154,12 @@
             if (silentRestore) silentRestore();
             try { openPopup(); } catch (e) {}
         }
-        // Thrive marks a box it will not accept with "tve-lg-error"; Kit lists problems in its errors element.
-        function rejected() {
-            if (kind === 'ccb') return false; // ccbWatch reports a rejected form itself
-            if (kind === 'kit') {
-                var errors = form.querySelector('[data-element="errors"]');
-                return !!errors && !!errors.textContent.trim();
-            }
-            if (kind === 'elementor') return !!form.querySelector('.elementor-message-danger, .elementor-error');
-            return !!form.querySelector('.tve-lg-error');
-        }
-        // Kit sometimes needs the visitor (a "confirm you are human" check, a consent box, or its
-        // recommendations). It puts that inside the pop-up, so the pop-up has to be shown.
-        function needsVisitor() {
-            return kind === 'kit' && !!form.parentNode && !!form.parentNode.querySelector('iframe');
-        }
+        // The tool's adapter says whether the tool refused the form, or now needs the visitor.
+        var adapter = adapterById(kind);
+        var run = { pop: pop, giveUp: giveUp, settled: function () { return settled; } };
+        function rejected() { return adapter.rejected(form); }
+        function needsVisitor() { return adapter.needsVisitor(form); }
+        ccbDebug('Silent opt-in started, adapter: ' + adapter.id);
 
         window.addEventListener('beforeunload', leaving);
         window.addEventListener('pagehide', leaving);
@@ -1039,32 +1168,7 @@
 
         silentShowWait();
         try {
-            if (kind === 'ccb') {
-                // Cart Conversion Boost's own pop-up: press the form's own button; on success we go to the checkout.
-                ccbWatch(pop, form, giveUp);
-                if (!ccbSubmit(form)) giveUp();
-            } else if (kind === 'kit') {
-                // Our own capture() hears this too, and keeps the details for the checkout link.
-                form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-            } else if (kind === 'elementor') {
-                // Elementor attaches its own submit handler as the popup is built: wait for it, then submit.
-                var tries = 0;
-                var send = function () {
-                    if (settled) return;
-                    var events = window.jQuery && window.jQuery._data ? window.jQuery._data(form, 'events') : null;
-                    if (events && events.submit) {
-                        form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-                        return;
-                    }
-                    if (++tries > 60) { giveUp(); return; }
-                    setTimeout(send, 50);
-                };
-                send();
-            } else {
-                var submit = form.querySelector('.tve-form-button-submit') || form.querySelector('input[type="submit"], button[type="submit"], button:not([type])');
-                if (!submit) { giveUp(); return; }
-                submit.click();
-            }
+            adapter.submit(form, run);
         } catch (e) {
             giveUp();
         }
@@ -1247,12 +1351,14 @@
             silentClickAt = Date.now();
             var el = e.target && e.target.closest ? e.target.closest('a, button, [data-tcb-events], .tve-leads-two-step-trigger') : null;
             if (el && !silentBusy) silentTrigger = el;
-            silentWrap();
-            silentWrapLeads();
-            silentWrapElementor();
-            if (el) silentKitClick(e, el);
+            installOpeners();
+            if (el) {
+                for (var a = 0; a < ADAPTERS.length; a++) {
+                    if (ADAPTERS[a].onClick) ADAPTERS[a].onClick(e, el);
+                }
+            }
         }, true);
-        var silentWrapAll = function () { silentWrap(); silentWrapLeads(); silentWrapElementor(); };
+        var silentWrapAll = function () { installOpeners(); };
         silentWrapAll();
         document.addEventListener('DOMContentLoaded', silentWrapAll);
         window.addEventListener('load', silentWrapAll);
@@ -1705,14 +1811,38 @@
         window.location.href = url;
     }
 
-    // Email tools whose forms must leave the page as normal, because they can ask for a
-    // captcha before they save a sign-up (sent in the background, the captcha is never seen
-    // and the sign-up is lost): BirdSend and AWeber.
-    var CCB_SEND_IN_PAGE = /(^|\.)(birdsend\.co|aweber\.com)$/i;
-    // Hidden fields such a form uses for the page to show after sign-up (AWeber: redirect and
-    // meta_redirect_onlist). They are pointed at the product's Cart Conversion Boost URL, so
-    // the tool sends the buyer on to the pre-filled checkout without any setting to change.
-    var CCB_REDIRECT_FIELDS = ['redirect', 'meta_redirect_onlist'];
+    /* Send adapters: how a plain HTML form in the pop-up is sent, by the email tool it posts to.
+     *   hosts           the tool's form address
+     *   sendMode        'in-page': the form leaves the page as normal. For tools that can ask for
+     *                   a captcha before they save a sign-up (sent in the background, the captcha
+     *                   is never seen and the sign-up is lost).
+     *                   'hidden-frame': sent quietly in the background, then on to the checkout.
+     *   redirectFields  hidden fields the tool uses for the page to show after sign-up. They are
+     *                   pointed at the product's Cart Conversion Boost URL, so the tool sends the
+     *                   buyer on to the pre-filled checkout without any setting to change.
+     * To add a tool that shows captchas, add one entry here. Every other tool gets PLAIN_SEND. */
+    var SEND_ADAPTERS = [
+        { id: 'birdsend', hosts: /(^|\.)birdsend\.co$/i, sendMode: 'in-page', redirectFields: ['redirect', 'meta_redirect_onlist'] },
+        { id: 'aweber', hosts: /(^|\.)aweber\.com$/i, sendMode: 'in-page', redirectFields: ['redirect', 'meta_redirect_onlist'] }
+    ];
+    var PLAIN_SEND = { id: 'plain', sendMode: 'hidden-frame', redirectFields: [] };
+
+    function sendAdapterFor(hostname) {
+        for (var i = 0; i < SEND_ADAPTERS.length; i++) {
+            if (SEND_ADAPTERS[i].hosts.test(hostname)) return SEND_ADAPTERS[i];
+        }
+        return PLAIN_SEND;
+    }
+
+    /* Success signals: events a tool fires when it has accepted a sign-up.
+       on: 'window' or 'document' for a browser event, 'jquery' for a jQuery event on the document. */
+    var SUCCESS_SIGNALS = [
+        { id: 'flodesk', on: 'window', event: 'redirectThankYou' },
+        { id: 'contact-form-7', on: 'document', event: 'wpcf7mailsent' },
+        { id: 'gravity-forms', on: 'jquery', event: 'gform_confirmation_loaded' },
+        { id: 'fluent-forms', on: 'jquery', event: 'fluentform_submission_success' },
+        { id: 'wpforms', on: 'jquery', event: 'wpformsAjaxSubmitSuccess' }
+    ];
     var CCB_OK = '[class*="success" i], [id*="success" i], [class*="thank" i], [class*="confirmation" i], .formkit-alert-success, .ml-form-successBody, #success-message, .wpcf7-mail-sent-ok, .gform_confirmation_message, .ff-message-success, .wpforms-confirmation-container';
     var CCB_BAD = '[class*="error" i], [class*="invalid" i], [role="alert"], .mce_inline_error, .wpcf7-not-valid-tip, .formkit-alert-error';
 
@@ -1764,16 +1894,23 @@
             if (fresh(ccbVisibleWithText(box, CCB_BAD), badBefore)) { fail(); return; }
             if (Date.now() - started > 60000) stop();
         }, 150);
-        window.addEventListener('redirectThankYou', onEvent);      // Flodesk
-        document.addEventListener('wpcf7mailsent', onEvent);       // Contact Form 7
         var jq = window.jQuery;
-        if (jq) jq(document).on('gform_confirmation_loaded.ccb fluentform_submission_success.ccb wpformsAjaxSubmitSuccess.ccb', onEvent);
+        var signals = function (add) {
+            var jqNames = [];
+            for (var s = 0; s < SUCCESS_SIGNALS.length; s++) {
+                var sig = SUCCESS_SIGNALS[s];
+                if (sig.on === 'jquery') { jqNames.push(sig.event + '.ccb'); continue; }
+                var target = sig.on === 'window' ? window : document;
+                if (add) target.addEventListener(sig.event, onEvent); else target.removeEventListener(sig.event, onEvent);
+            }
+            if (jq && add && jqNames.length) jq(document).on(jqNames.join(' '), onEvent);
+            if (jq && !add) jq(document).off('.ccb');
+        };
+        signals(true);
         function stop() {
             done = true;
             clearInterval(timer);
-            window.removeEventListener('redirectThankYou', onEvent);
-            document.removeEventListener('wpcf7mailsent', onEvent);
-            if (jq) jq(document).off('.ccb');
+            signals(false);
             if (ccbWatches[id] && ccbWatches[id].stop === stop) delete ccbWatches[id];
         }
         ccbWatches[id] = { stop: stop };
@@ -1899,17 +2036,18 @@
             var a = document.createElement('a');
             a.href = action;
             if (a.hostname.toLowerCase() === window.location.hostname.toLowerCase()) return;
-            // BirdSend and AWeber can ask for a captcha before they save a sign-up. Sent in the
-            // background, the captcha would never be seen and the sign-up lost, so let the form go
-            // as normal: the tool shows its captcha if it needs one, then redirects to the Cart
-            // Conversion Boost URL (BirdSend: set as the form's Post-Submit redirect; AWeber: set
-            // here, in the form's own redirect fields).
-            if (CCB_SEND_IN_PAGE.test(a.hostname)) {
+            // A tool that can ask for a captcha (see SEND_ADAPTERS): let the form go as normal. The
+            // tool shows its captcha if it needs one, then redirects to the Cart Conversion Boost
+            // URL (BirdSend: set as the form's Post-Submit redirect; AWeber: set here, in the
+            // form's own redirect fields).
+            var sender = sendAdapterFor(a.hostname);
+            ccbDebug('pop-up form posts to ' + a.hostname + ', send adapter: ' + sender.id + ' (' + sender.sendMode + ')');
+            if (sender.sendMode === 'in-page') {
                 var to = pop.getAttribute('data-ccb-url') || '';
                 if (to) {
                     if (!isEmpty(current)) to = appendParams(to, toCpccbParams(current));
-                    for (var r = 0; r < CCB_REDIRECT_FIELDS.length; r++) {
-                        var box = form.querySelector('input[type="hidden"][name="' + CCB_REDIRECT_FIELDS[r] + '"]');
+                    for (var r = 0; r < sender.redirectFields.length; r++) {
+                        var box = form.querySelector('input[type="hidden"][name="' + sender.redirectFields[r] + '"]');
                         if (box) box.value = to;
                     }
                 }

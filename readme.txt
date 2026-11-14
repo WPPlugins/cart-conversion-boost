@@ -2,9 +2,9 @@
 Contributors: Cart Conversion Boost,cartconversion,duncanre
 Tags: thrivecart, thrive themes, kit, convertkit, elementor
 Requires at least: 5.8
-Tested up to: 7.1.4
+Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 0.0.14
+Stable tag: 0.0.16
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Author URL: https://cartconversionboost.com/about/
@@ -300,6 +300,14 @@ A note on privacy law: UK and EU rules (PECR and the ePrivacy Directive) cover a
 
 == Changelog ==
 
+= 0.0.16 =
+* Improved: the form-handling code is reorganised so that everything Cart Conversion Boost knows about each tool (Thrive, Kit, Elementor, AWeber, BirdSend and the rest) sits in one place. Nothing changes in what the plugin does. It makes new tools, and changes in the tools you already use, quicker and safer to support.
+* New: a setup check for site owners. Add ?ccb_debug=1 to a page address and open your browser's console to see which forms Cart Conversion Boost found and how it handled them. Nothing is shown to your visitors.
+
+= 0.0.15 =
+* Improved: code tidy-up for the WordPress.org plugin checks. Each place the checker asks about now carries a note saying why it is safe. Nothing changes in how the plugin works.
+* Improved: readme "Tested up to" now reads 7.1, as WordPress.org asks for.
+
 = 0.0.14 =
 * Fix: Silent opt-in now works with Thrive Leads 11.3. Thrive Leads 11.3 opens its ThriveBoxes and its pop-ups set to open "On Click" in a new way, so the Silent opt-in never started and the box opened pre-filled instead. A visitor you already know now goes straight from your Buy button to the pre-filled checkout again.
 * Fix: after a visitor signs up in a Thrive Leads or Thrive Architect opt-in that goes straight to your Cart Conversion Boost URL, the site now remembers them (Sitewide Identity Persistence). Before, the checkout was pre-filled but your other Buy links and opt-ins were not if the visitor came back to your site.
@@ -379,6 +387,12 @@ A note on privacy law: UK and EU rules (PECR and the ePrivacy Directive) cover a
 * Initial release
 
 == Upgrade Notice ==
+
+= 0.0.16 =
+Internal reorganisation of the form-handling code, plus a ?ccb_debug=1 setup check for site owners. No change to how the plugin works.
+
+= 0.0.15 =
+Code and readme tidy-up for the WordPress.org plugin checks. No change to how the plugin works.
 
 = 0.0.14 =
 Thrive Leads 11.3: Silent opt-in works again, and visitors who sign up in a Thrive opt-in are remembered across your site.

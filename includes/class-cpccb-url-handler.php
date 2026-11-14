@@ -106,6 +106,7 @@ class CPCCB_URL_Handler
          */
         $active = $this->settings->get_active_product();
         if (!$active || (int)$active['id'] !== $link_id) {
+            // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- goes to the site owner's own saved ThriveCart checkout address, on another host, so wp_safe_redirect() cannot be used.
             wp_redirect($target_url);
             exit;
         }
@@ -116,6 +117,7 @@ class CPCCB_URL_Handler
          *   first_name / last_name fields.
          * - Our own links: ccb_email / ccb_first / ccb_last / ccb_name.
          */
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a public link that carries the visitor's own name and email to the checkout; nothing is saved.
         $identity = CPCCB_Identity::from_request($_GET);
 
         if (CPCCB_Identity::is_empty($identity)) {
@@ -143,6 +145,7 @@ class CPCCB_URL_Handler
          */
         $redirect_url = CPCCB_Identity::append($target_url, CPCCB_Identity::passthrough_params($identity));
 
+        // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- goes to the site owner's own saved ThriveCart checkout address, on another host, so wp_safe_redirect() cannot be used.
         wp_redirect($redirect_url);
         exit();
     }
@@ -158,6 +161,7 @@ class CPCCB_URL_Handler
      */
     public function kit_form_builder_redirect($location)
     {
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- the Kit plugin's own form post, which Kit has already handled; nothing is saved here.
         if (!is_string($location) || empty($_REQUEST['convertkit']) || !is_array($_REQUEST['convertkit'])) {
             return $location;
         }
@@ -165,6 +169,7 @@ class CPCCB_URL_Handler
             return $location;
         }
 
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- from_request() picks out the name and email and cleans them (sanitize_email, trimming); they are only added to the redirect address, where they are URL-encoded.
         $identity = CPCCB_Identity::from_request($_REQUEST['convertkit']);
         if (CPCCB_Identity::is_empty($identity)) {
             return $location;

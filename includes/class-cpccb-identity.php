@@ -214,7 +214,7 @@ class CPCCB_Identity
 </head><body>
 <script>
 (function () {
-    var url = <?php echo $target_js; ?>;
+    var url = <?php echo $target_js; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON from wp_json_encode(). ?>;
     var KEY = 'cpccb_tve_params';
     var id = null;
     try { id = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (e) {}
@@ -243,7 +243,7 @@ class CPCCB_Identity
             if (h !== -1) { hash = url.slice(h); url = url.slice(0, h); }
             url = url + (url.indexOf('?') === -1 ? '?' : '&') + q.join('&') + hash;
         }
-        if (<?php echo $clear_js; ?>) { try { sessionStorage.removeItem(KEY); } catch (e) {} }
+        if (<?php echo $clear_js; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- the literal true or false, set just above. ?>) { try { sessionStorage.removeItem(KEY); } catch (e) {} }
     }
     window.location.replace(url);
 })();

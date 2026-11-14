@@ -177,6 +177,7 @@ class CPCCB_Popups
         if (is_admin() || wp_doing_ajax() || is_feed() || (defined('REST_REQUEST') && REST_REQUEST) || is_robots() || is_trackback()) {
             return;
         }
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only checks whether this is a preview request; nothing is read from it or saved.
         if (isset($_GET['ccb_popup_preview']) || !$this->is_on() || !$this->all()) {
             return;
         }
@@ -258,6 +259,7 @@ class CPCCB_Popups
             foreach (array_diff((array) $styles->queue, $s0) as $h) {
                 $dep = $styles->registered[$h] ?? null;
                 if ($dep && $dep->src && !in_array($h, (array) $styles->done, true)) {
+                    // phpcs:ignore WordPress.WP.EnqueuedResources.NonEnqueuedStylesheet -- a stylesheet the pop-up's shortcode enqueued. The pop-up is returned as a string of HTML (REST and page template), so it travels with that HTML.
                     $extra .= '<link rel="stylesheet" href="' . esc_url(self::asset_url($dep->src, $dep->ver, $styles->base_url)) . '">';
                 }
             }
@@ -266,6 +268,7 @@ class CPCCB_Popups
             foreach (array_diff((array) $scripts->queue, $j0) as $h) {
                 $dep = $scripts->registered[$h] ?? null;
                 if ($dep && $dep->src && !in_array($h, (array) $scripts->done, true)) {
+                    // phpcs:ignore WordPress.WP.EnqueuedResources.NonEnqueuedScript -- a script the pop-up's shortcode enqueued. The pop-up is returned as a string of HTML (REST and page template), so it travels with that HTML.
                     $extra .= '<script src="' . esc_url(self::asset_url($dep->src, $dep->ver, $scripts->base_url)) . '"></script>';
                 }
             }
@@ -381,6 +384,7 @@ class CPCCB_Popups
         if (!current_user_can('manage_options')) {
             return;
         }
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- chooses which admin screen to show; nothing is saved.
         $edit = isset($_GET['edit']) ? sanitize_text_field(wp_unslash($_GET['edit'])) : '';
         echo '<div class="wrap">';
         if ($edit !== '') {
@@ -393,6 +397,7 @@ class CPCCB_Popups
 
     private function notice(): void
     {
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- chooses which notice to show; nothing is saved.
         $msg = isset($_GET['cpccb_msg']) ? sanitize_key(wp_unslash($_GET['cpccb_msg'])) : '';
         $texts = [
             'saved' => ['success', 'Pop-up saved.'],
@@ -640,6 +645,7 @@ class CPCCB_Popups
         }
         check_admin_referer('cpccb_popup_save');
         $id = isset($_POST['id']) ? (int) $_POST['id'] : 0;
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- every field is sanitised one by one below, each for its own type.
         $in = isset($_POST['popup']) && is_array($_POST['popup']) ? wp_unslash($_POST['popup']) : [];
         $d = $this->data();
 
@@ -730,11 +736,13 @@ class CPCCB_Popups
         $p = $all[$id];
         $p['load_with_page'] = true;
         nocache_headers();
+        // phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- admin-only preview (capability and nonce checked above) of the pop-up's own markup, which render() and css() build from escaped values. The form code is the site owner's own, as saved.
         echo '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pop-up preview</title>'
             . '<style>body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#F4F7F7;min-height:100vh}</style>'
             . $this->css() . '</head><body>'
             . $this->render($id, $p, true)
             . '</body></html>';
+        // phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
         exit;
     }
 }
