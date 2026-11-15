@@ -4,7 +4,7 @@ Tags: thrivecart, thrive themes, kit, convertkit, elementor
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 0.0.16
+Stable tag: 0.0.17
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Author URL: https://cartconversionboost.com/about/
@@ -300,6 +300,9 @@ A note on privacy law: UK and EU rules (PECR and the ePrivacy Directive) cover a
 
 == Changelog ==
 
+= 0.0.17 =
+* Improved: a much smaller download. The logo on the settings page is now a 24 KB file instead of 686 KB, so the plugin installs and updates faster. Nothing changes in how the plugin works.
+
 = 0.0.16 =
 * Improved: the form-handling code is reorganised so that everything Cart Conversion Boost knows about each tool (Thrive, Kit, Elementor, AWeber, BirdSend and the rest) sits in one place. Nothing changes in what the plugin does. It makes new tools, and changes in the tools you already use, quicker and safer to support.
 * New: a setup check for site owners. Add ?ccb_debug=1 to a page address and open your browser's console to see which forms Cart Conversion Boost found and how it handled them. Nothing is shown to your visitors.
@@ -387,6 +390,9 @@ A note on privacy law: UK and EU rules (PECR and the ePrivacy Directive) cover a
 * Initial release
 
 == Upgrade Notice ==
+
+= 0.0.17 =
+A much smaller download (the settings-page logo was shrunk). No change to how the plugin works.
 
 = 0.0.16 =
 Internal reorganisation of the form-handling code, plus a ?ccb_debug=1 setup check for site owners. No change to how the plugin works.
