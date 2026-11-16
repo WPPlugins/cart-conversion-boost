@@ -462,7 +462,7 @@ class CPCCB_Popups
             </tbody>
         </table>
         <?php if (!$can_add): ?>
-            <p class="description">The free version has one pop-up. <a href="https://cartconversionboost.com/plugin-upgrade" target="_blank">Cart Conversion Boost Pro</a> has unlimited pop-ups, one or more for each product.</p>
+            <p class="description">The free version has one pop-up. <a href="<?php echo esc_url(CPCCB_Admin_UI::upgrade_url()); ?>" target="_blank">Cart Conversion Boost Pro</a> has unlimited pop-ups, one or more for each product.</p>
         <?php endif; ?>
         <script>
             document.querySelectorAll('.cpccb-copy').forEach(function (b) {
@@ -481,7 +481,7 @@ class CPCCB_Popups
     {
         $all = $this->all();
         if ($id === 0 && !self::IS_PRO && count($all) >= 1) {
-            echo '<h1>"Buy" Button Pop-ups</h1><div class="notice notice-warning"><p>The free version has one pop-up. <a href="https://cartconversionboost.com/plugin-upgrade" target="_blank">Cart Conversion Boost Pro</a> has unlimited pop-ups.</p></div>';
+            echo '<h1>"Buy" Button Pop-ups</h1><div class="notice notice-warning"><p>The free version has one pop-up. <a href="' . esc_url(CPCCB_Admin_UI::upgrade_url()) . '" target="_blank">Cart Conversion Boost Pro</a> has unlimited pop-ups.</p></div>';
             return;
         }
         $p = ($id && isset($all[$id])) ? $all[$id] : self::defaults();

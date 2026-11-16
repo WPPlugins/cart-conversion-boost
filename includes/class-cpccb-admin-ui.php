@@ -17,6 +17,80 @@ class CPCCB_Admin_UI
         add_action('admin_init', [$this, 'register_settings']);
         add_action('admin_enqueue_scripts', [$this, 'enqueue_assets']);
         add_action('wp_enqueue_scripts', [$this, 'enqueue_frontend_assets']);
+        add_action('wp_ajax_cpccb_upgrade_prefill', [$this, 'ajax_upgrade_prefill']);
+    }
+
+    /**
+     * Upgrade page address.
+     *
+     * On by default (Duncan's decision, 16 Nov 2026): the link carries the logged-in
+     * admin's WordPress first name (or display name) and email, so the upgrade page and
+     * checkout arrive pre-filled. Each admin can untick "Fill in my name and email when I
+     * open the upgrade page" (stored on their own user account) and the link is then
+     * plain. Nothing is sent until they click the link. "tve_name" is used, never "name":
+     * WordPress reserves "name" on the front end.
+     */
+    public const UPGRADE_URL = 'https://cartconversionboost.com/plugin-upgrade/';
+    public const UPGRADE_PREFILL_META = 'cpccb_upgrade_prefill';
+
+    public static function upgrade_prefill_on(): bool
+    {
+        $user_id = get_current_user_id();
+        // Not saved yet = on. Only an explicit untick ('0') turns it off.
+        return $user_id && get_user_meta($user_id, self::UPGRADE_PREFILL_META, true) !== '0';
+    }
+
+    /** The upgrade address with the admin's name and email added (unless they have unticked the box). */
+    public static function upgrade_url_filled(): string
+    {
+        $user = wp_get_current_user();
+        if (!$user || !$user->exists()) {
+            return self::UPGRADE_URL;
+        }
+        // First and last name from the WordPress profile. The display name is used only when it
+        // looks like a name: on many sites it is the email address or the login name, and then
+        // the upgrade page gets the email only (the buyer types their name there).
+        $name = trim($user->first_name . ' ' . $user->last_name);
+        if ($name === '') {
+            $display = trim((string) $user->display_name);
+            if ($display !== '' && strpos($display, '@') === false && strcasecmp($display, (string) $user->user_login) !== 0) {
+                $name = $display;
+            }
+        }
+        $args = [];
+        if ($name !== '') {
+            $args['tve_name'] = rawurlencode($name);
+        }
+        if (is_email($user->user_email)) {
+            $args['email'] = rawurlencode($user->user_email);
+        }
+        return $args ? add_query_arg($args, self::UPGRADE_URL) : self::UPGRADE_URL;
+    }
+
+    public static function upgrade_url(): string
+    {
+        return self::upgrade_prefill_on() ? self::upgrade_url_filled() : self::UPGRADE_URL;
+    }
+
+    /** Attributes for an upgrade link, so the tick box can switch it at once without a page reload. */
+    public static function upgrade_link_attrs(): string
+    {
+        return 'href="' . esc_url(self::upgrade_url()) . '"'
+            . ' data-cpccb-upgrade="1"'
+            . ' data-plain="' . esc_url(self::UPGRADE_URL) . '"'
+            . ' data-filled="' . esc_url(self::upgrade_url_filled()) . '"';
+    }
+
+    /** Saves the admin's own tick box choice (their user account only). */
+    public function ajax_upgrade_prefill(): void
+    {
+        check_ajax_referer('cpccb_upgrade_prefill');
+        if (!current_user_can('manage_options')) {
+            wp_send_json_error(null, 403);
+        }
+        $on = isset($_POST['on']) && sanitize_text_field(wp_unslash($_POST['on'])) === '1';
+        update_user_meta(get_current_user_id(), self::UPGRADE_PREFILL_META, $on ? '1' : '0');
+        wp_send_json_success(['on' => $on]);
     }
 
     /**
@@ -224,7 +298,7 @@ class CPCCB_Admin_UI
                                 For Thrive forms, also tick / check "Send form values".<br>
                                 <br>
                                 <b>One product</b><br>
-                                This free version works with one product: the one saved below. Its checkout can be on thrivecart.com, on your own checkout domain (for example pay.yourdomain.com), or embedded on one of your pages (save the address of that page as the product's URL). For more than one product, <a href="https://cartconversionboost.com/plugin-upgrade" target="_blank">get Cart Conversion Boost Pro</a>.
+                                This free version works with one product: the one saved below. Its checkout can be on thrivecart.com, on your own checkout domain (for example pay.yourdomain.com), or embedded on one of your pages (save the address of that page as the product's URL). For more than one product, <a <?php echo self::upgrade_link_attrs(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- every value is escaped with esc_url() in upgrade_link_attrs() ?> target="_blank">get Cart Conversion Boost Pro</a>.
                             </div>
 
                             <div style="margin-top: 18px; max-width: 640px;">
@@ -460,7 +534,7 @@ class CPCCB_Admin_UI
 
                             </div>
 
-                            <a href="https://cartconversionboost.com/plugin-upgrade" target="_blank" class="button"
+                            <a <?php echo self::upgrade_link_attrs(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- every value is escaped with esc_url() in upgrade_link_attrs() ?> target="_blank" class="button"
                                id="cpccb-add-row">
                                 + Add Another Product
                             </a>
@@ -487,6 +561,16 @@ class CPCCB_Admin_UI
             <a href="https://cartconversionboost.com/plugin-get-video" target="_blank" class="button">
                 Download Video of 5 Steps For Best Conversion + Tips
             </a>
+
+            <p style="margin: 24px 0 0; max-width: 640px;">
+                <label>
+                    <input type="checkbox" id="cpccb-upgrade-prefill" value="1"
+                           data-nonce="<?php echo esc_attr(wp_create_nonce('cpccb_upgrade_prefill')); ?>"
+                           <?php checked(self::upgrade_prefill_on()); ?>>
+                    Fill in my name and email when I open the upgrade page
+                </label>
+                <br><small style="color:#646970;">On by default. When you click an upgrade link, the Cart Conversion Boost Pro page opens with your name and email already filled in, so you go straight to choosing a plan. Your details are only sent when you click. Untick this if you'd rather type them yourself.</small>
+            </p>
 
         </div>
         <?php
@@ -529,6 +613,22 @@ class CPCCB_Admin_UI
                 radios.forEach(function(r) {
                     r.addEventListener('change', function() { updateUI(this.value); });
                 });
+
+                // Upgrade links: plain, or with the admin's name and email once they tick the box.
+                var pre = document.getElementById('cpccb-upgrade-prefill');
+                if (pre) {
+                    pre.addEventListener('change', function () {
+                        var on = pre.checked;
+                        document.querySelectorAll('a[data-cpccb-upgrade]').forEach(function (a) {
+                            a.href = a.getAttribute(on ? 'data-filled' : 'data-plain');
+                        });
+                        var body = new URLSearchParams();
+                        body.append('action', 'cpccb_upgrade_prefill');
+                        body.append('_ajax_nonce', pre.getAttribute('data-nonce'));
+                        body.append('on', on ? '1' : '0');
+                        fetch(ajaxurl, { method: 'POST', credentials: 'same-origin', body: body });
+                    });
+                }
             });
         ");
     }

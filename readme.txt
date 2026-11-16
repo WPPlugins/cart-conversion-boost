@@ -4,7 +4,7 @@ Tags: thrivecart, thrive themes, kit, convertkit, elementor
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 0.0.17
+Stable tag: 0.0.18
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Author URL: https://cartconversionboost.com/about/
@@ -300,6 +300,10 @@ A note on privacy law: UK and EU rules (PECR and the ePrivacy Directive) cover a
 
 == Changelog ==
 
+= 0.0.18 =
+* New: upgrading to Cart Conversion Boost Pro is quicker. The plugin's upgrade links now open the upgrade page with your name and email already filled in, so there is nothing to type before you choose a plan. Your details are only sent when you click an upgrade link. To keep the links plain, untick "Fill in my name and email when I open the upgrade page" at the bottom of the settings page.
+* Fix: a name or email with quote marks around it in a page address (for example ?tve_name="Sam"&email="sam@example.com" from a hand-made link) is now cleaned up. Before, the quote marks were kept, the email was marked invalid, and Silent opt-in showed the pop-up instead of going straight to the checkout. Links from your opt-in forms were never affected.
+
 = 0.0.17 =
 * Improved: a much smaller download. The logo on the settings page is now a 24 KB file instead of 686 KB, so the plugin installs and updates faster. Nothing changes in how the plugin works.
 
@@ -391,6 +395,9 @@ A note on privacy law: UK and EU rules (PECR and the ePrivacy Directive) cover a
 
 == Upgrade Notice ==
 
+= 0.0.18 =
+Quicker upgrades: the upgrade page now opens with your name and email filled in (you can switch this off). Also fixes quote marks around a name or email in a link.
+
 = 0.0.17 =
 A much smaller download (the settings-page logo was shrunk). No change to how the plugin works.
 
@@ -446,7 +453,7 @@ If you are using the Pro version of Cart Conversion Boost, please deactivate and
 
 == External services ==
 
-Cart Conversion Boost has no server of its own and never sends anything to us. To do its job it passes a visitor's details to services that you, the site owner, have chosen and set up. This section lists each one, what is sent and when.
+Your visitors' details never come to us. The only thing that can reach us is your own name and email, when you click one of the plugin's upgrade links, so the upgrade page is filled in for you (see "Cart Conversion Boost (upgrade page)" below). The services that do receive your visitors' details are ones you, the site owner, have chosen and set up. This section lists each one, what is sent and when.
 
 = ThriveCart (your checkout) =
 
@@ -482,3 +489,11 @@ What is sent and when: only if Silent opt-in is on and the page has one of Kit's
 
 Kit terms: https://kit.com/terms
 Kit privacy policy: https://kit.com/privacy
+
+= Cart Conversion Boost (upgrade page) =
+
+What it is used for: a quicker upgrade to Cart Conversion Boost Pro. When you click an upgrade link in the plugin, the upgrade page and checkout open with your name and email already filled in, so you can pick a plan and pay without typing them.
+
+What is sent and when: only when you click one of the plugin's upgrade links ("+ Add Another Product", "get Cart Conversion Boost Pro" or the Pro links on the pop-ups screen), your WordPress first and last name (or your display name, if it is not your email or username) and your account email are added to the upgrade page address. Nothing is sent before you click, nothing is sent in the background, and none of your visitors' details are ever sent. This is on by default. To keep the links plain, untick "Fill in my name and email when I open the upgrade page" at the bottom of the plugin's settings page (each admin user chooses for themselves).
+
+Cart Conversion Boost privacy policy: https://cartconversionboost.com/privacy-policy/

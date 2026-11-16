@@ -19,14 +19,25 @@
     var FIRST_KEYS = ['ccb_first', 'first_name', 'firstname', 'fname', 'customer_firstname'];
     var LAST_KEYS  = ['ccb_last', 'last_name', 'lastname', 'lname', 'surname', 'customer_lastname'];
 
+    /* Strip stray quote marks around a value, e.g. a hand-made link with
+       ?tve_name=%22Duncan%22&email=%22x@y.com%22 (straight, curly or still-encoded
+       %22 / %27 quotes). Real redirects never add them, but a quoted email is marked
+       invalid by Thrive, which stops Silent opt-in. */
+    var QUOTE_RE = /^(?:["'\u2018\u2019\u201C\u201D`]|%22|%27)+|(?:["'\u2018\u2019\u201C\u201D`]|%22|%27)+$/gi;
+    function unquote(v) {
+        var s = String(v || '').trim(), prev;
+        do { prev = s; s = s.replace(QUOTE_RE, '').trim(); } while (s !== prev);
+        return s;
+    }
+
     function normalise(id) {
         id = id || {};
-        var first = String(id.first || '').trim();
-        var last  = String(id.last || '').trim();
+        var first = unquote(id.first);
+        var last  = unquote(id.last);
         // "name" is the key used by older versions for the full name.
-        var full  = String(id.full || id.name || '').replace(/\s+/g, ' ').trim();
+        var full  = unquote(String(id.full || id.name || '').replace(/\s+/g, ' '));
         // A raw "+" in an email arrives as a space, so put it back (emails never contain spaces)
-        var email = String(id.email || '').trim().replace(/ /g, '+');
+        var email = unquote(id.email).replace(/ /g, '+');
         if (!first && !last && full) {
             var p = full.split(' ');
             first = p.shift();
