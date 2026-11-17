@@ -558,6 +558,8 @@ class CPCCB_Admin_UI
 
             </form>
 
+            <?php CPCCB_Greeting::render_help(); ?>
+
             <a href="https://cartconversionboost.com/plugin-get-video" target="_blank" class="button">
                 Download Video of 5 Steps For Best Conversion + Tips
             </a>

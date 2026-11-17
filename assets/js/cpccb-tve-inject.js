@@ -452,6 +452,8 @@
      * ------------------------------------------------------------------ */
     function saveToSession(id) {
         try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(id)); } catch (e) {}
+        // A visitor who becomes known on this page (opt-in, pop-up sign-up) is greeted at once.
+        greetApply(id);
     }
 
     /* A sign-up form that opens a new browser tab (Mailchimp's standard embed does this).
@@ -490,6 +492,124 @@
         } catch (e) {
             return null;
         }
+    }
+
+    /* ------------------------------------------------------------------
+     * Name greeting (0.0.19 / Pro 0.0.22). Uses the same visitor details as
+     * everything else here (this page's address, then session memory); nothing
+     * extra is stored and no cookies are used.
+     *   [ccb_first_name default="friend"] prints <span class="ccb-first-name">friend</span>
+     *   Any element with the class ccb-first-name: its text becomes the first name
+     *   (its own text is the default, shown when no name is known).
+     *   [ccb_known] / class ccb-known: shown only to known visitors.
+     *   [ccb_unknown] / class ccb-unknown: shown only to new visitors.
+     * The show / hide is done by a small stylesheet the plugin prints in the page
+     * head, keyed on one class on <html>, so blocks added later (pop-ups, lightboxes)
+     * follow it too and new visitors never see a known-only block flash.
+     * Names are always set with textContent, never as HTML.
+     * ------------------------------------------------------------------ */
+    var GREET_CLASS = 'ccb-first-name';
+    var GREET_KNOWN = 'ccb-visitor-known';
+    var GREET_MAX = 30;
+    var greetObserving = false;
+    var greetLast = null;
+
+    /* The first name to show: first word only, trimmed, stray quotes and edge
+       punctuation removed, no control characters, never an email address,
+       first letter capitalised, at most about 30 characters. '' when unknown. */
+    function greetName(id) {
+        if (!id) return '';
+        // The full name first, so a tag split across first and last name is still removed whole.
+        var s = unquote(id.full || id.name || '') || unquote(id.first || '');
+        s = s.replace(/<[^>]*>/g, ' ').replace(/[<>]/g, ' ');
+        s = s.replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u2028-\u202E\u2060-\u206F\uFEFF]/g, ' ').trim();
+        s = s.split(/\s+/)[0] || '';
+        s = unquote(s);
+        s = s.replace(/^[\s.,;:!?()\[\]{}<>\/\\|*_~^"'`\u2018\u2019\u201C\u201D-]+|[\s.,;:!?()\[\]{}<>\/\\|*_~^"'`\u2018\u2019\u201C\u201D-]+$/g, '');
+        if (!s || s.indexOf('@') !== -1) return '';
+        var chars = Array.from ? Array.from(s) : s.split('');
+        if (chars.length > GREET_MAX) chars = chars.slice(0, GREET_MAX);
+        chars[0] = chars[0].toLocaleUpperCase ? chars[0].toLocaleUpperCase() : chars[0].toUpperCase();
+        return chars.join('');
+    }
+
+    /* Where the name goes inside an element with the class: page builders put a class
+       on a wrapper (Elementor: Advanced > CSS Classes is on the widget, the text is in
+       the heading inside it), so step down through single wrappers to the element
+       that actually holds the text. */
+    function greetTarget(el) {
+        var t = el;
+        for (var depth = 0; depth < 6; depth++) {
+            var kids = t.children;
+            if (!kids || kids.length !== 1) break;
+            var ownText = false;
+            for (var n = t.firstChild; n; n = n.nextSibling) {
+                if (n.nodeType === 3 && /\S/.test(n.nodeValue)) { ownText = true; break; }
+            }
+            if (ownText) break;
+            t = kids[0];
+        }
+        return t;
+    }
+
+    function greetFill(root, name) {
+        var els;
+        try {
+            els = root.querySelectorAll ? root.querySelectorAll('.' + GREET_CLASS) : [];
+        } catch (e) { return; }
+        var list = [].slice.call(els);
+        if (root.classList && root.classList.contains(GREET_CLASS)) list.unshift(root);
+        for (var i = 0; i < list.length; i++) {
+            var el = list[i];
+            var t = greetTarget(el);
+            if (!el.hasAttribute('data-ccb-default')) el.setAttribute('data-ccb-default', t.textContent);
+            var text = name || el.getAttribute('data-ccb-default') || '';
+            if (t.textContent !== text) t.textContent = text;
+        }
+    }
+
+    /* Greetings and blocks added to the page later (pop-ups, Elementor popups, lazy
+       sections) get the name too. Only needed once a name is known. */
+    function greetObserve() {
+        if (greetObserving || !window.MutationObserver || !document.body) return;
+        greetObserving = true;
+        new MutationObserver(function (mutations) {
+            var name = greetName(greetLast);
+            if (!name) return;
+            for (var m = 0; m < mutations.length; m++) {
+                var nodes = mutations[m].addedNodes;
+                for (var n = 0; n < nodes.length; n++) {
+                    if (nodes[n].nodeType === 1) greetFill(nodes[n], name);
+                }
+            }
+        }).observe(document.body, { childList: true, subtree: true });
+    }
+
+    /* Last resort: if neither the plugin's head stylesheet nor its head script reached the
+       page (a builder or optimiser removed both), add the same two rules here. */
+    function greetEnsureStyle() {
+        if (document.getElementById('cpccb-greeting-inline-css') || document.getElementById('cpccb-greeting-head-css') || document.getElementById('cpccb-greeting-js-css')) return;
+        var st = document.createElement('style');
+        st.id = 'cpccb-greeting-js-css';
+        st.textContent = 'html:not(.ccb-visitor-known) .ccb-known{display:none!important}html.ccb-visitor-known .ccb-unknown{display:none!important}';
+        (document.head || document.documentElement).appendChild(st);
+    }
+
+    function greetApply(id) {
+        try {
+            greetEnsureStyle();
+            greetLast = id || null;
+            var known = !isEmpty(id);
+            var html = document.documentElement;
+            if (html && html.classList) {
+                if (known) html.classList.add(GREET_KNOWN);
+                else html.classList.remove(GREET_KNOWN);
+            }
+            var name = greetName(id);
+            greetFill(document, name);
+            if (name) greetObserve();
+            ccbDebug('greeting: ' + (known ? 'known visitor' : 'new visitor') + (name ? ', first name shown' : ', default shown'));
+        } catch (e) {}
     }
 
     /* ------------------------------------------------------------------
@@ -2111,6 +2231,9 @@
 
     var identity = getIdentity();
 
+    // Greet a known visitor (and show / hide the known and new-visitor blocks) straight away.
+    greetApply(identity);
+
     // Run straight away (this script loads in the footer, so the page's links and
     // embeds already exist) - this beats ThriveCart's embed script, which reads its
     // settings at DOMContentLoaded. Then again at DOMContentLoaded, then watch for more.
@@ -2132,6 +2255,7 @@
 
     function init() {
         apply(identity);
+        greetApply(isEmpty(current) ? identity : current);
         ccbSchedule();
         // Elementor builds a popup's content as it opens: fill its form then.
         if (cfg.optin_prefill && window.jQuery) {

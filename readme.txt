@@ -4,7 +4,7 @@ Tags: thrivecart, thrive themes, kit, convertkit, elementor
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 0.0.18
+Stable tag: 0.0.19
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Author URL: https://cartconversionboost.com/about/
@@ -259,6 +259,16 @@ You use this free version OR the Pro version - the Pro version is available at C
 
 No cookies are used and no visitor data is stored on your server. The name and email are kept in the visitor's browser session storage so your checkout can be pre-filled during the same visit. Browser session storage is cleared when the visitor closes the browser tab or window, and the data is never sent to us. It is only passed to your ThriveCart checkout and your own email provider. See the "Privacy, Cookies and Browser Storage" and "External services" sections below for details.
 
+= Can I greet visitors by name? =
+
+Yes. Once Cart Conversion Boost knows a visitor (they signed up through one of your forms, or arrived from one of your emails with `?tve_name=` and `email=` in the link), `[ccb_first_name default="friend"]` shows their first name. "Hi `[ccb_first_name default="friend"]`, your checkout is ready" reads "Hi Sam, your checkout is ready" for Sam and "Hi friend, your checkout is ready" for someone new.
+
+In a page builder where shortcodes are awkward (Thrive Architect text, Elementor headings), add the CSS class `ccb-first-name` to a text element whose text is just the default word.
+
+`[ccb_known]...[/ccb_known]` shows its content only to visitors the plugin knows, and `[ccb_unknown]...[/ccb_unknown]` only to new visitors. The classes `ccb-known` and `ccb-unknown` do the same on any element or section. Use them to hide a sign-up box from people already on your list, or to show a welcome-back line. Add `tag="span"` to use them inside a sentence.
+
+The name is filled in by the visitor's own browser from the details the plugin already holds for the visit, so it works on cached pages, adds no cookies and stores nothing new. With Sitewide Identity Persistence on, the greeting follows the visitor to every page of their visit. The default word shows for a moment before the name appears. Copy-and-paste examples are in the "Name greeting" box on the plugin's settings page.
+
 = Does this require coding? =
 
 No. Setup is designed to be simple and user-friendly. Just copy and paste your URL as shown in the easy-to-follow instructions.
@@ -299,6 +309,9 @@ A note on privacy law: UK and EU rules (PECR and the ePrivacy Directive) cover a
 
 
 == Changelog ==
+
+= 0.0.19 =
+* New: greet a visitor by first name anywhere on your site with `[ccb_first_name default="friend"]` (or the CSS class `ccb-first-name`), and show or hide content for known and new visitors with `[ccb_known]` and `[ccb_unknown]` (or the classes `ccb-known` and `ccb-unknown`). It uses the name and email the plugin already holds for the visit, works on cached pages and adds no cookies. Examples to copy are in the new "Name greeting" box on the settings page.
 
 = 0.0.18 =
 * New: upgrading to Cart Conversion Boost Pro is quicker. The plugin's upgrade links now open the upgrade page with your name and email already filled in, so there is nothing to type before you choose a plan. Your details are only sent when you click an upgrade link. To keep the links plain, untick "Fill in my name and email when I open the upgrade page" at the bottom of the settings page.
@@ -394,6 +407,9 @@ A note on privacy law: UK and EU rules (PECR and the ePrivacy Directive) cover a
 * Initial release
 
 == Upgrade Notice ==
+
+= 0.0.19 =
+Greet visitors by first name, and show different content to known and new visitors, with shortcodes or CSS classes.
 
 = 0.0.18 =
 Quicker upgrades: the upgrade page now opens with your name and email filled in (you can switch this off). Also fixes quote marks around a name or email in a link.
