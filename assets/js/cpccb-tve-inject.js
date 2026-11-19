@@ -2087,6 +2087,14 @@
             .catch(function () {});
     }
 
+    /* A form whose tool is still setting it up: sent now, the tool would refuse it.
+       EmailOctopus: its reCAPTCHA is ready once the form has data-recaptcha-widget-id. */
+    function ccbNotReady(root) {
+        if (!root || !root.classList) return false;
+        if (root.classList.contains('emailoctopus-form')) return root.getAttribute('data-recaptcha-widget-id') === null;
+        return false;
+    }
+
     function ccbClicked(pop) {
         if (!pop) return;
         if (!(silentOn && silentReady()) || pop.hasAttribute('data-ccb-basic')) { ccbOpen(pop); return; }
@@ -2107,7 +2115,8 @@
                 setTimeout(poll, 100);
                 return;
             }
-            if (ccbFormRoot(pop) || Date.now() - t0 > 3000) {
+            var root = ccbFormRoot(pop);
+            if ((root && !ccbNotReady(root)) || Date.now() - t0 > 3000) {
                 if (silentRestore) silentRestore();
                 if (!ccbSilent(pop)) ccbOpen(pop);
                 return;
@@ -2147,6 +2156,15 @@
     document.addEventListener('keydown', function (e) {
         if ((e.key === 'Escape' || e.keyCode === 27) && ccbOpenPop) ccbClose(ccbOpenPop);
     });
+
+    // Some email tools (EmailOctopus) stop their form's submit event before it reaches the
+    // window, so the listener below never hears it. Start watching for the sign-up here, in
+    // the capture phase; the listener below starts the watch again for forms it does hear.
+    window.addEventListener('submit', function (e) {
+        var form = e.target;
+        var pop = form && form.closest ? form.closest('.ccb-pop') : null;
+        if (pop && !silentBusy) ccbWatch(pop, form);
+    }, true);
 
     // A pop-up's form is sent. Runs last (on the window), after the form's own scripts.
     window.addEventListener('submit', function (e) {

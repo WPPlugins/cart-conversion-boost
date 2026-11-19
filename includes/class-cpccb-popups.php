@@ -505,7 +505,7 @@ class CPCCB_Popups
                     <tr><th scope="row"><label for="ccb-code">Your opt-in form</label></th>
                         <td><textarea id="ccb-code" name="<?php echo esc_attr($field('code')); ?>" rows="9" class="large-text code" placeholder="Paste your email tool's embed code here (both parts, if it gives you a header snippet and a form code), or a form plugin's shortcode."><?php echo esc_textarea($p['code']); ?></textarea>
                             <div id="ccb-code-warn" class="notice notice-warning inline" style="display:none;margin:8px 0 0"><p></p></div>
-                            <p class="description">Works with any form that sits on your page: Flodesk, MailerLite, Mailchimp, Brevo ("HTML" option), Kit, ActiveCampaign, AWeber, GetResponse, Contact Form 7, WPForms, Fluent Forms, Gravity Forms and others. A form shown inside an iframe can be shown, but not pre-filled.</p></td></tr>
+                            <p class="description">Works with any form that sits on your page: Flodesk, MailerLite, Mailchimp, Brevo ("HTML" option), Kit, ActiveCampaign, AWeber, GetResponse, EmailOctopus, Contact Form 7, WPForms, Fluent Forms, Gravity Forms and others. A form shown inside an iframe can be shown, but not pre-filled.</p></td></tr>
                     <tr><th scope="row">Load this form with the page</th>
                         <td><label><input type="checkbox" name="<?php echo esc_attr($field('load_with_page')); ?>" value="1" <?php checked(!empty($p['load_with_page'])); ?>> Load the form's code as the page loads</label>
                             <p class="description">Off: the form's code loads just after the page, so it never slows the page down. Turn this on only if the form doesn't appear in the pop-up.</p></td></tr>

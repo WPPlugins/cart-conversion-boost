@@ -4,7 +4,7 @@ Tags: thrivecart, thrive themes, kit, convertkit, elementor
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 0.0.19
+Stable tag: 0.0.20
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Author URL: https://cartconversionboost.com/about/
@@ -19,7 +19,7 @@ Recover the 70.2% who never buy. Capture every ThriveCart checkout visitor befor
 * **Kit (formerly ConvertKit)** forms on your WordPress site (Kit's embedded forms, the Kit plugin's Form block, and the Kit plugin's Form Builder block)
 * **Elementor Pro** forms and popups
 * **Any other opt-in form or page builder** - Flodesk, BirdSend, MailerLite, Mailchimp, ActiveCampaign, AWeber, GetResponse, Brevo, HubSpot, Contact Form 7, WPForms, Fluent Forms, Gravity Forms, Divi, Beaver Builder, Bricks and hand-written HTML forms - as long as the form sits on your page (not inside an iframe) and sends people to your Cart Conversion Boost URL
-* **"Buy" Button Pop-up (new)** - no pop-up builder? Cart Conversion Boost has its own. Tick/check it on, paste your email tool's opt-in form (Flodesk, BirdSend, MailerLite, ActiveCampaign, AWeber, GetResponse, Mailchimp, Brevo, a form plugin and others) and link any Buy button to `#ccb-popup-1`, or use the shortcode `[ccb_buy_button popup="1" text="Buy Now"]`. Visitors sign up in the pop-up and land on your pre-filled checkout; visitors you already know skip it (Silent opt-in, popup is never seen, but they do go into your cart-abandonment list). Ready-made "Order step" look with an editable headline, step cue and progress bar
+* **"Buy" Button Pop-up (new)** - no pop-up builder? Cart Conversion Boost has its own. Tick/check it on, paste your email tool's opt-in form (Flodesk, BirdSend, MailerLite, ActiveCampaign, AWeber, GetResponse, EmailOctopus, Mailchimp, Brevo, a form plugin and others) and link any Buy button to `#ccb-popup-1`, or use the shortcode `[ccb_buy_button popup="1" text="Buy Now"]`. Visitors sign up in the pop-up and land on your pre-filled checkout; visitors you already know skip it (Silent opt-in, popup is never seen, but they do go into your cart-abandonment list). Ready-made "Order step" look with an editable headline, step cue and progress bar
 
 Take the customer details before they get to the shopping cart, so you can follow up, and convert more to completed sale, in case of cart abandonment.
 
@@ -202,7 +202,7 @@ Tick "Buy" Button Pop-up on the settings page, then open Cart Conversion Boost -
 
 = Does it work with my form builder? =
 
-Almost certainly. The plugin reads the name and email boxes of any opt-in form on your page, whichever tool made it: Thrive, Kit, Elementor, Flodesk, BirdSend, MailerLite, Mailchimp, ActiveCampaign, AWeber, GetResponse, Brevo, HubSpot, Contact Form 7, WPForms, Fluent Forms, Gravity Forms, Divi, Beaver Builder, Bricks or your own HTML. It finds the boxes by their names, browser hints or the labels your visitors see, and it never touches hidden anti-spam boxes. The exception is a form shown inside an iframe (Typeform, Jotform, Google Forms): no plugin can read those. Silent opt-in (skipping the Buy-button pop-up) works with Thrive Architect, Thrive Leads, Kit and Elementor Pro pop-ups, and with the "Buy" Button Pop-up holding a form from Flodesk, MailerLite, ActiveCampaign, AWeber, GetResponse or another email tool. GetResponse forms work too, but they cannot be pre-filled (see "Using GetResponse?").
+Almost certainly. The plugin reads the name and email boxes of any opt-in form on your page, whichever tool made it: Thrive, Kit, Elementor, Flodesk, BirdSend, MailerLite, Mailchimp, ActiveCampaign, AWeber, GetResponse, EmailOctopus, Brevo, HubSpot, Contact Form 7, WPForms, Fluent Forms, Gravity Forms, Divi, Beaver Builder, Bricks or your own HTML. It finds the boxes by their names, browser hints or the labels your visitors see, and it never touches hidden anti-spam boxes. The exception is a form shown inside an iframe (Typeform, Jotform, Google Forms): no plugin can read those. Silent opt-in (skipping the Buy-button pop-up) works with Thrive Architect, Thrive Leads, Kit and Elementor Pro pop-ups, and with the "Buy" Button Pop-up holding a form from Flodesk, MailerLite, ActiveCampaign, AWeber, GetResponse or another email tool. GetResponse forms work too, but they cannot be pre-filled (see "Using GetResponse?"). EmailOctopus forms have a built-in captcha, so a visitor you already know sees the pop-up with their details filled in and clicks once to go on.
 
 = An Elementor form says my submission "seems like spam". Is that Cart Conversion Boost? =
 
@@ -239,7 +239,7 @@ Yes. This plugin is designed specifically to work with ThriveCart checkout pages
 
 = Which opt-in forms does it work with? =
 
-Thrive, Kit, Elementor, Flodesk, BirdSend, MailerLite, Mailchimp, ActiveCampaign, AWeber, GetResponse, Brevo, HubSpot, Contact Form 7, WPForms, Fluent Forms, Gravity Forms, Divi, Beaver Builder, Bricks or your own HTML.
+Thrive, Kit, Elementor, Flodesk, BirdSend, MailerLite, Mailchimp, ActiveCampaign, AWeber, GetResponse, EmailOctopus, Brevo, HubSpot, Contact Form 7, WPForms, Fluent Forms, Gravity Forms, Divi, Beaver Builder, Bricks or your own HTML.
 If you want us to add your opt-in form platform to this plugin, contact us to request it.
 
 = What data is passed to ThriveCart? =
@@ -309,6 +309,10 @@ A note on privacy law: UK and EU rules (PECR and the ePrivacy Directive) cover a
 
 
 == Changelog ==
+
+= 0.0.20 =
+* Fix: an EmailOctopus form in a "Buy" Button Pop-up now takes the buyer on to the pre-filled checkout after they sign up. Before, the plugin saved their name and email, but the pop-up stayed on EmailOctopus's thank-you message. Other forms that handle the sign-up the same way now work too.
+* Fix: when a visitor the plugin already knows clicks Buy, the pop-up now waits for the EmailOctopus form to finish loading. They see the form filled in, without EmailOctopus's "The form is still loading" message.
 
 = 0.0.19 =
 * New: greet a visitor by first name anywhere on your site with `[ccb_first_name default="friend"]` (or the CSS class `ccb-first-name`), and show or hide content for known and new visitors with `[ccb_known]` and `[ccb_unknown]` (or the classes `ccb-known` and `ccb-unknown`). It uses the name and email the plugin already holds for the visit, works on cached pages and adds no cookies. Examples to copy are in the new "Name greeting" box on the settings page.
@@ -407,6 +411,9 @@ A note on privacy law: UK and EU rules (PECR and the ePrivacy Directive) cover a
 * Initial release
 
 == Upgrade Notice ==
+
+= 0.0.20 =
+EmailOctopus forms in the "Buy" Button Pop-up now go on to the checkout after sign-up.
 
 = 0.0.19 =
 Greet visitors by first name, and show different content to known and new visitors, with shortcodes or CSS classes.
