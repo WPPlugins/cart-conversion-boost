@@ -2088,10 +2088,18 @@
     }
 
     /* A form whose tool is still setting it up: sent now, the tool would refuse it.
-       EmailOctopus: its reCAPTCHA is ready once the form has data-recaptcha-widget-id. */
+       EmailOctopus with reCAPTCHA on: ready once the form has data-recaptcha-widget-id. */
     function ccbNotReady(root) {
         if (!root || !root.classList) return false;
-        if (root.classList.contains('emailoctopus-form')) return root.getAttribute('data-recaptcha-widget-id') === null;
+        if (root.classList.contains('emailoctopus-form')) {
+            // Only a form with its reCAPTCHA switched on: EmailOctopus adds the reCAPTCHA script
+            // (its address names the form) as it builds the form. With it off, send at once.
+            if (root.getAttribute('data-recaptcha-widget-id') !== null) return false;
+            var holder = root.closest ? root.closest('[data-form]') : null;
+            var fid = holder ? String(holder.getAttribute('data-form') || '').replace(/-/g, '') : '';
+            var sel = fid ? 'script[src*="loadRecaptchaFor' + fid + '"]' : 'script[src*="recaptcha"]';
+            try { return !!document.querySelector(sel); } catch (e) { return false; }
+        }
         return false;
     }
 

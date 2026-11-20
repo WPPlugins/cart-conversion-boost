@@ -4,7 +4,7 @@ Tags: thrivecart, thrive themes, kit, convertkit, elementor
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 0.0.20
+Stable tag: 0.0.21
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Author URL: https://cartconversionboost.com/about/
@@ -202,7 +202,7 @@ Tick "Buy" Button Pop-up on the settings page, then open Cart Conversion Boost -
 
 = Does it work with my form builder? =
 
-Almost certainly. The plugin reads the name and email boxes of any opt-in form on your page, whichever tool made it: Thrive, Kit, Elementor, Flodesk, BirdSend, MailerLite, Mailchimp, ActiveCampaign, AWeber, GetResponse, EmailOctopus, Brevo, HubSpot, Contact Form 7, WPForms, Fluent Forms, Gravity Forms, Divi, Beaver Builder, Bricks or your own HTML. It finds the boxes by their names, browser hints or the labels your visitors see, and it never touches hidden anti-spam boxes. The exception is a form shown inside an iframe (Typeform, Jotform, Google Forms): no plugin can read those. Silent opt-in (skipping the Buy-button pop-up) works with Thrive Architect, Thrive Leads, Kit and Elementor Pro pop-ups, and with the "Buy" Button Pop-up holding a form from Flodesk, MailerLite, ActiveCampaign, AWeber, GetResponse or another email tool. GetResponse forms work too, but they cannot be pre-filled (see "Using GetResponse?"). EmailOctopus forms have a built-in captcha, so a visitor you already know sees the pop-up with their details filled in and clicks once to go on.
+Almost certainly. The plugin reads the name and email boxes of any opt-in form on your page, whichever tool made it: Thrive, Kit, Elementor, Flodesk, BirdSend, MailerLite, Mailchimp, ActiveCampaign, AWeber, GetResponse, EmailOctopus, Brevo, HubSpot, Contact Form 7, WPForms, Fluent Forms, Gravity Forms, Divi, Beaver Builder, Bricks or your own HTML. It finds the boxes by their names, browser hints or the labels your visitors see, and it never touches hidden anti-spam boxes. The exception is a form shown inside an iframe (Typeform, Jotform, Google Forms): no plugin can read those. Silent opt-in (skipping the Buy-button pop-up) works with Thrive Architect, Thrive Leads, Kit and Elementor Pro pop-ups, and with the "Buy" Button Pop-up holding a form from Flodesk, MailerLite, ActiveCampaign, AWeber, GetResponse or another email tool. GetResponse forms work too, but they cannot be pre-filled (see "Using GetResponse?"). EmailOctopus switches on a hidden reCAPTCHA for new forms: with it on, a visitor you already know sees the pop-up with their details filled in and clicks once to go on. To let them skip the pop-up, turn it off in the form's Settings tab under Bot protection.
 
 = An Elementor form says my submission "seems like spam". Is that Cart Conversion Boost? =
 
@@ -310,6 +310,9 @@ A note on privacy law: UK and EU rules (PECR and the ePrivacy Directive) cover a
 
 == Changelog ==
 
+= 0.0.21 =
+* Fix: Silent opt-in with an EmailOctopus form that has reCAPTCHA switched off now sends a visitor you already know to the checkout straight away. Version 0.0.20 waited about 3 seconds first.
+
 = 0.0.20 =
 * Fix: an EmailOctopus form in a "Buy" Button Pop-up now takes the buyer on to the pre-filled checkout after they sign up. Before, the plugin saved their name and email, but the pop-up stayed on EmailOctopus's thank-you message. Other forms that handle the sign-up the same way now work too.
 * Fix: when a visitor the plugin already knows clicks Buy, the pop-up now waits for the EmailOctopus form to finish loading. They see the form filled in, without EmailOctopus's "The form is still loading" message.
@@ -411,6 +414,9 @@ A note on privacy law: UK and EU rules (PECR and the ePrivacy Directive) cover a
 * Initial release
 
 == Upgrade Notice ==
+
+= 0.0.21 =
+Faster Silent opt-in with EmailOctopus forms that have reCAPTCHA switched off.
 
 = 0.0.20 =
 EmailOctopus forms in the "Buy" Button Pop-up now go on to the checkout after sign-up.
