@@ -652,6 +652,11 @@ class CPCCB_Admin_UI
             return;
         }
 
+        // Measure only: count, but do not pre-fill or open pop-ups yet.
+        if (CPCCB_Woo_Stats::measuring()) {
+            return;
+        }
+
         wp_enqueue_script(
                 'cpccb-tve-inject',
                 CPCCB_REDIRECTOR_URL . 'assets/js/cpccb-tve-inject.js',

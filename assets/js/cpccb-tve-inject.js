@@ -786,7 +786,12 @@
             // Thrive marks a box it will not accept with "tve-lg-error".
             rejected: function (form) { return !!form.querySelector('.tve-lg-error'); },
             needsVisitor: function () { return false; },
+            // The email tool's server said no (for example a connection that is no longer active).
+            // Thrive puts that in its AJAX reply, not in the form: see thriveWatchRefusal.
+            refused: function (form) { return form.getAttribute('data-cpccb-refused') === '1'; },
+            target: function (form) { return silentHidden(form, '_back_url'); },
             submit: function (form, run) {
+                thriveWatchRefusal(form);
                 var submit = form.querySelector('.tve-form-button-submit') || form.querySelector('input[type="submit"], button[type="submit"], button:not([type])');
                 if (!submit) { run.giveUp(); return; }
                 submit.click();
@@ -879,6 +884,9 @@
         saveToSession(id);
         if (opensNewTab(form)) saveHandoff(id);
         current = id;
+        if (adapter.id === 'thrive' && !silentBusy) {
+            thriveWatchRefusal(form, function () { thriveCarryOn(form); });
+        }
         if (linksOn) {
             injectAll(document, id);
             observe();
@@ -950,6 +958,43 @@
     function silentHidden(form, name) {
         var el = form.querySelector('input[name="' + name + '"]');
         return el ? String(el.value || '') : '';
+    }
+
+    /* Thrive sends its forms with jQuery. A reply holding an error message means the email
+       tool's server refused the sign-up (a dead API connection, for example), so sending the
+       same form again would fail the same way. Marks the form; calls onRefused if given. */
+    function thriveWatchRefusal(form, onRefused) {
+        var $ = window.jQuery;
+        if (!$ || !form || !form.setAttribute) return;
+        form.removeAttribute('data-cpccb-refused');
+        var done = false;
+        var handler = function (e, xhr) {
+            if (done) return;
+            var text = '';
+            try { text = xhr && typeof xhr.responseText === 'string' ? xhr.responseText : ''; } catch (err) {}
+            if (!text || text.indexOf('error_message') === -1) return;
+            var msg = null;
+            try { msg = JSON.parse(text).error_message; } catch (err) { return; }
+            var has = typeof msg === 'string' ? !!msg.trim() : !!(msg && (msg.length || (typeof msg === 'object' && Object.keys(msg).length)));
+            if (!has) return;
+            done = true;
+            form.setAttribute('data-cpccb-refused', '1');
+            ccbDebug('the email tool refused the sign-up: ' + String(typeof msg === 'string' ? msg : (msg[0] || '')).slice(0, 160));
+            if (onRefused) onRefused();
+        };
+        try { $(document).on('ajaxComplete', handler); } catch (e) { return; }
+        setTimeout(function () { try { $(document).off('ajaxComplete', handler); } catch (e) {} }, (parseInt(cfg.silent_timeout, 10) || 12000) + 3000);
+    }
+
+    /* Where a refused Thrive form would have sent the visitor: on there, with their details,
+       when it is a checkout we pre-fill. The sale matters more than the list. True if sent on. */
+    function thriveCarryOn(form) {
+        var to = silentHidden(form, '_back_url');
+        if (!to || isEmpty(current) || !silentIsCheckout(to)) return false;
+        to = isCheckoutUrl(to) ? appendParams(to, toThriveCartParams(current)) : appendParams(to, toCpccbParams(current));
+        ccbDebug('the email tool refused the sign-up: going on to the checkout');
+        window.location.href = to;
+        return true;
     }
 
     function silentReady() {
@@ -1290,12 +1335,20 @@
         var run = { pop: pop, giveUp: giveUp, settled: function () { return settled; } };
         function rejected() { return adapter.rejected(form); }
         function needsVisitor() { return adapter.needsVisitor(form); }
+        function refused() { return typeof adapter.refused === 'function' && adapter.refused(form); }
+        // Refused outright by the tool: showing the form again would fail the same way.
+        function carryOn() {
+            if (settled) return;
+            if (kind !== 'thrive' || !thriveCarryOn(form)) { giveUp(); return; }
+            settled = true;
+            stopWatching();
+        }
         ccbDebug('Silent opt-in started, adapter: ' + adapter.id);
 
         window.addEventListener('beforeunload', leaving);
         window.addEventListener('pagehide', leaving);
         timer = setTimeout(giveUp, silentTimeout);
-        watch = setInterval(function () { if (rejected() || needsVisitor()) giveUp(); }, 200);
+        watch = setInterval(function () { if (refused()) carryOn(); else if (rejected() || needsVisitor()) giveUp(); }, 200);
 
         silentShowWait();
         try {
@@ -1735,6 +1788,61 @@
         return false;
     }
 
+    /* MailerLite's script was already on the page before the pop-up's form went in, so it has not
+       drawn the form. Ask it to, using its own loader. Only for empty MailerLite form boxes. */
+    function ccbMailerLiteLate(box, account) {
+        var ml = window.ml;
+        if (!box || typeof ml !== 'function' || !ml.fn || !ml.fn.jsonpRequest || typeof ml.fn.jsonpRequest.make !== 'function') return;
+        var acct = account;
+        if (!acct) {
+            try { acct = typeof ml.fn.account_id === 'function' ? ml.fn.account_id() : ml.fn.account_id; } catch (e) { acct = ''; }
+        }
+        if (!acct) return;
+        var divs = box.querySelectorAll('.ml-embedded[data-form]');
+        for (var i = 0; i < divs.length; i++) {
+            var slug = divs[i].getAttribute('data-form');
+            if (!slug || divs[i].children.length) continue;
+            try { ml.fn.jsonpRequest.make('/jsonp/' + acct + '/forms/' + slug, 'renderEmbeddedForm'); ccbDebug('MailerLite form drawn in the pop-up (its script was already on the page)'); } catch (e) {}
+        }
+    }
+
+    /* Keep other pop-up tools quiet for the rest of this page view once ours has opened. */
+    var ccbQuiet = false;
+    function ccbQuietOthers() {
+        if (ccbQuiet) return;
+        ccbQuiet = true;
+        var root = document.documentElement;
+        root.classList.add('ccb-pop-seen');
+        try {
+            var st = document.createElement('style');
+            st.id = 'ccb-quiet-others';
+            st.textContent = 'html.ccb-pop-seen .hustle-ui.hustle-popup,html.ccb-pop-seen .hustle-ui.hustle-slidein,'
+                + 'html.ccb-pop-seen .pum-overlay,html.ccb-pop-seen .om-holder,html.ccb-pop-seen .om-popup'
+                + '{display:none!important;visibility:hidden!important}';
+            (document.head || root).appendChild(st);
+        } catch (e) {}
+        // Hidden pop-ups must not leave the page unable to scroll.
+        var unlock = function () {
+            var els = [root, document.body];
+            for (var i = 0; i < els.length; i++) {
+                // Only touch the class list when there is something to remove: writing it
+                // again would fire the observer below and loop.
+                if (els[i] && els[i].classList) {
+                    if (els[i].classList.contains('hustle-no-scroll')) els[i].classList.remove('hustle-no-scroll');
+                    if (els[i].classList.contains('hustle-scroll-forbidden')) els[i].classList.remove('hustle-scroll-forbidden');
+                }
+            }
+        };
+        unlock();
+        if (window.MutationObserver) {
+            try {
+                var mo = new MutationObserver(unlock);
+                mo.observe(root, { attributes: true, attributeFilter: ['class'] });
+                if (document.body) mo.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+            } catch (e) {}
+        }
+    }
+
     /* Put the form's code into the pop-up and run its scripts, in order. */
     function ccbActivate(pop, done) {
         if (!pop) return;
@@ -1771,7 +1879,12 @@
         if (tpl.parentNode) tpl.parentNode.removeChild(tpl);
 
         var n = 0;
+        var mlLate = false, mlAccount = '';
         var finish = function () {
+            if (mlLate) {
+                setTimeout(function () { ccbMailerLiteLate(box, mlAccount); }, 300);
+                setTimeout(function () { ccbReveal(pop); }, 2500);
+            }
             ccbActivated[id] = true;
             ccbReveal(pop);
             setTimeout(function () { ccbReveal(pop); }, 400);
@@ -1785,6 +1898,14 @@
             var old = item.old;
             var parent = item.ph.parentNode;
             var skip = ccbAlreadyLoaded(old) || (old.hasAttribute('nomodule') && ('noModule' in document.createElement('script')));
+            if (skip && !old.src) {
+                var mlText = old.text || old.textContent || '';
+                if (/assets\.mailerlite\.com\/js\/universal\.js/.test(mlText)) {
+                    mlLate = true;
+                    var mlm = mlText.match(/ml\(\s*['"]account['"]\s*,\s*['"]?(\d+)/);
+                    if (mlm) mlAccount = mlm[1];
+                }
+            }
             if (skip) {
                 if (parent) parent.removeChild(item.ph);
                 next();
@@ -1846,9 +1967,34 @@
     /* Some email tools (BirdSend) keep their form hidden until their own script shows it, and
        that script only looks once, as the page loads. A pop-up's form arrives later, so it would
        stay hidden. If the pop-up has no email box showing, show the one the tool hid. */
+    var CCB_STOCK = /^(newsletter|(the |our )?newsletter sign ?-?up|sign ?-?up( (for|to) (news|our newsletter|the newsletter|updates)[^]{0,60})?|subscribe( (to|for) (our |the )?(newsletter|updates|news)[^]{0,40})?|join (our|the|my) (newsletter|mailing list|list)[^]{0,40}|stay (up to date|in the loop|updated)[^]{0,40}|get (our |the )?(latest )?(news|updates)[^]{0,40}|signup for news and special offers)[.!:]?$/i;
+    function ccbHideStock(box) {
+        if (!box) return;
+        var els = box.querySelectorAll('h1, h2, h3, h4, h5, h6, p, strong, span, div, legend');
+        for (var i = 0; i < els.length; i++) {
+            var el = els[i];
+            if (el.getAttribute('data-ccb-stock')) continue;
+            if (el.querySelector('input, select, textarea, button, a, img, label, form')) continue;
+            if (safeClosest(el, 'label, button, a, .ccb-pop__skip')) continue;
+            var t = String(el.textContent || '').replace(/\s+/g, ' ').trim();
+            if (!t || t.length > 90 || !CCB_STOCK.test(t)) continue;
+            el.setAttribute('data-ccb-stock', '1');
+            el.style.setProperty('display', 'none', 'important');
+        }
+    }
+
     function ccbReveal(pop) {
         var box = pop && pop.querySelector('.ccb-pop__form');
         if (!box) return;
+        ccbHideStock(box);
+        if (!box.getAttribute('data-ccb-stock-watch') && window.MutationObserver) {
+            box.setAttribute('data-ccb-stock-watch', '1');
+            try {
+                var smo = new MutationObserver(function () { ccbHideStock(box); });
+                smo.observe(box, { childList: true, subtree: true, characterData: true });
+                setTimeout(function () { smo.disconnect(); }, 30000);
+            } catch (e) {}
+        }
         var all = box.querySelectorAll('input[type="email"], input[name="email" i]');
         for (var i = 0; i < all.length; i++) if (isShown(all[i])) return;
         var em = box.querySelector('input[type="email"]') || box.querySelector('input[name="email" i]');
@@ -1909,6 +2055,7 @@
         pop.removeAttribute('inert');
         pop.classList.add('is-open');
         document.documentElement.classList.add('ccb-pop-locked');
+        ccbQuietOthers();
         ccbOpenPop = pop;
         ccbReveal(pop);
         setTimeout(function () { ccbNoForm(pop); }, 2500);
@@ -2067,6 +2214,7 @@
         var root = ccbFormRoot(pop);
         if (!root) return false;
         if (pop.querySelector(SILENT_CAPTCHA) || root.querySelector(SILENT_CHOICES)) return false;
+        if (ccbNotReady(root)) return false; // still not ready after the wait: show the pop-up instead
         if (!silentFill(root, current)) return false;
         silentRun(function () { ccbOpen(pop); }, root, 'ccb', pop);
         return true;
@@ -2099,6 +2247,12 @@
             var fid = holder ? String(holder.getAttribute('data-form') || '').replace(/-/g, '') : '';
             var sel = fid ? 'script[src*="loadRecaptchaFor' + fid + '"]' : 'script[src*="recaptcha"]';
             try { return !!document.querySelector(sel); } catch (e) { return false; }
+        }
+        // MailerLite: ready once its own script has taken over the form's sending.
+        if (root.classList.contains('ml-block-form')) {
+            var mj = window.ml_jQuery;
+            if (!mj) return true;
+            try { var ev = mj._data ? mj._data(root, 'events') : null; return !(ev && ev.submit); } catch (e) { return false; }
         }
         return false;
     }

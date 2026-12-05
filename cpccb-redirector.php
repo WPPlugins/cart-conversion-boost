@@ -1,11 +1,13 @@
 <?php
 /*
  * Plugin Name: Cart Conversion Boost
- * Description: Create a bridge between your opt-in forms (Thrive Themes, Elementor, Kit, Flodesk and more) & ThriveCart. Pre-fill your payment page with name and email address. Convert more sales.
+ * Description: Create a bridge between your opt-in forms (Thrive Themes, Elementor, Kit, Flodesk and more) & ThriveCart or WooCommerce. Pre-fill your payment page with name and email address. Convert more sales.
  * Author: Cart Conversion Boost
  * Author URI: https://cartconversionboost.com/about/
  * Plugin URI: https://cartconversionboost.com
- * Version: 0.0.21
+ * Version: 0.0.22
+ * WC requires at least: 8.3
+ * WC tested up to: 11.3
  * License: GPLv2 or later
  * License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  * Requires PHP: 8.0
@@ -43,6 +45,7 @@ require_once CPCCB_REDIRECTOR_PATH . '/includes/class-cpccb-admin-ui.php';
 require_once CPCCB_REDIRECTOR_PATH . '/includes/class-cpccb-url-handler.php';
 require_once CPCCB_REDIRECTOR_PATH . '/includes/class-cpccb-popups.php';
 require_once CPCCB_REDIRECTOR_PATH . '/includes/class-cpccb-greeting.php';
+require_once CPCCB_REDIRECTOR_PATH . '/includes/class-cpccb-woo-stats.php';
 
 
 new CPCCB_Settings();
@@ -50,3 +53,4 @@ new CPCCB_Admin_UI();
 new CPCCB_URL_Handler();
 new CPCCB_Popups(new CPCCB_Settings());
 new CPCCB_Greeting();
+new CPCCB_Woo_Stats(new CPCCB_Settings());

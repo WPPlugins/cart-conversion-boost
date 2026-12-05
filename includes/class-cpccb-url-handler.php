@@ -98,6 +98,14 @@ class CPCCB_URL_Handler
             return; // no match → do nothing
         }
 
+        // Measure only (the optional 2-week 'before' count): send the visitor on, nothing pre-filled.
+        if (CPCCB_Woo_Stats::measuring()) {
+            CPCCB_Woo_Stats::count_sent($target_url, false);
+            // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- the site owner's own saved checkout address.
+            wp_redirect($target_url);
+            exit;
+        }
+
         /**
          * The free version pre-fills one product: the first one in the list.
          * A link for any other saved product (left over from Cart Conversion
@@ -130,7 +138,8 @@ class CPCCB_URL_Handler
              */
             $settings = $this->settings->get_settings();
             $keep = ($settings['tve_inject_mode'] ?? 'url') === 'session';
-            CPCCB_Identity::render_session_hop($target_url, !$keep);
+            CPCCB_Woo_Stats::count_sent($target_url, false);
+            CPCCB_Identity::render_session_hop(CPCCB_Woo_Stats::fresh($target_url), !$keep);
         }
 
         /**
@@ -143,7 +152,7 @@ class CPCCB_URL_Handler
          * - Works for a ThriveCart URL and for the seller's own page with an embedded
          *   ThriveCart checkout (ThriveCart's embed script reads the page's query string).
          */
-        $redirect_url = CPCCB_Identity::append($target_url, CPCCB_Identity::passthrough_params($identity));
+        $redirect_url = CPCCB_Woo_Stats::final_url($target_url, $identity);
 
         // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- goes to the site owner's own saved ThriveCart checkout address, on another host, so wp_safe_redirect() cannot be used.
         wp_redirect($redirect_url);

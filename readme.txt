@@ -4,7 +4,7 @@ Tags: thrivecart, thrive themes, kit, convertkit, elementor
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 0.0.21
+Stable tag: 0.0.22
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Author URL: https://cartconversionboost.com/about/
@@ -257,7 +257,7 @@ You use this free version OR the Pro version - the Pro version is available at C
 
 = Does this store user data or use cookies? =
 
-No cookies are used and no visitor data is stored on your server. The name and email are kept in the visitor's browser session storage so your checkout can be pre-filled during the same visit. Browser session storage is cleared when the visitor closes the browser tab or window, and the data is never sent to us. It is only passed to your ThriveCart checkout and your own email provider. See the "Privacy, Cookies and Browser Storage" and "External services" sections below for details.
+No cookies are set by this plugin. On a ThriveCart site no visitor data is stored on your server; on a WooCommerce site the name and email are written to WooCommerce's own session (see "WooCommerce" below). The name and email are kept in the visitor's browser session storage so your checkout can be pre-filled during the same visit. Browser session storage is cleared when the visitor closes the browser tab or window, and the data is never sent to us. It is only passed to your ThriveCart checkout and your own email provider. See the "Privacy, Cookies and Browser Storage" and "External services" sections below for details.
 
 = Can I greet visitors by name? =
 
@@ -268,6 +268,18 @@ In a page builder where shortcodes are awkward (Thrive Architect text, Elementor
 `[ccb_known]...[/ccb_known]` shows its content only to visitors the plugin knows, and `[ccb_unknown]...[/ccb_unknown]` only to new visitors. The classes `ccb-known` and `ccb-unknown` do the same on any element or section. Use them to hide a sign-up box from people already on your list, or to show a welcome-back line. Add `tag="span"` to use them inside a sentence.
 
 The name is filled in by the visitor's own browser from the details the plugin already holds for the visit, so it works on cached pages, adds no cookies and stores nothing new. With Sitewide Identity Persistence on, the greeting follows the visitor to every page of their visit. The default word shows for a moment before the name appears. Copy-and-paste examples are in the "Name greeting" box on the plugin's settings page.
+
+= Does it work with WooCommerce? =
+
+Yes. On a site with WooCommerce, Cart Conversion Boost writes the name and email your opt-in collected into WooCommerce's own customer session, so the classic checkout and the block checkout both open pre-filled. It never changes a logged-in customer's details, or anything a buyer has typed (unless a different person then signs up on the same device). WooCommerce keeps its session for 2 days.
+
+To send a Buy button straight to the checkout with a product in the cart, save an address like `https://yoursite.com/checkout/?add-to-cart=123` in your Products list (123 is the product's number) and use its Cart Conversion Boost URL. To ask new visitors for their email when they click a WooCommerce Add to cart button, choose a pop-up on the "WooCommerce & Stats" page. The free version covers one product.
+
+Your cart-abandon emails stop when your email tool hears about the purchase from its own WooCommerce connection. Send the first cart-abandon email at least an hour after the opt-in.
+
+= What does the Stats page count? =
+
+Running totals only: visitors to your cart and checkout, sales, and recovered sales and revenue (a buyer who left without buying, came back and bought). No names, emails or order details are kept. Add `ccb_recover=1` to the links in your cart-abandon emails so the plugin can tell that a visitor came back from one of them. Nothing is sent to us unless you tick "Share my site's totals with Cart Conversion Boost".
 
 = Does this require coding? =
 
@@ -290,7 +302,7 @@ On the ThriveCart side, whether your checkout shows one "full name" box or separ
 
 ### Privacy, Cookies and Browser Storage ###
 
-Cart Conversion Boost does not set any cookies, stores nothing on your server, and does not send visitor data to us. We never see, collect or receive your visitors' names or email addresses. The details only ever go where you have set them to go: your ThriveCart checkout and your own email provider (see "External services" at the end of this readme).
+Cart Conversion Boost does not set any cookies of its own and does not send visitor data to us. On a WooCommerce site it writes the visitor's name and email into WooCommerce's own customer session (WooCommerce's session cookie, kept for 2 days), and it keeps running totals for the Stats page (numbers only). We never see, collect or receive your visitors' names or email addresses. The details only ever go where you have set them to go: your ThriveCart checkout and your own email provider (see "External services" at the end of this readme).
 
 To pre-fill checkouts after a Kit form or another on-page opt-in form, and across pages with Sitewide Identity Persistence, the visitor's name and email are kept in the browser's session storage (sessionStorage). This browser session storage:
 
@@ -309,6 +321,22 @@ A note on privacy law: UK and EU rules (PECR and the ePrivacy Directive) cover a
 
 
 == Changelog ==
+
+= 0.0.22 =
+* New: WooCommerce. If your site sells through WooCommerce, the checkout now opens with the buyer's name and email filled in, on the classic checkout and the block checkout. Save a WooCommerce address in your Products list (for example your checkout address with `?add-to-cart=123`) and use the Cart Conversion Boost URL as before, or just let the plugin fill the checkout for visitors it already knows.
+* New: a pop-up on WooCommerce's own Add to cart buttons. Choose one of your "Buy" Button Pop-ups on the new "WooCommerce & Stats" page: a new visitor sees it once, signs up, and the product is added as normal. A visitor you already know never sees it and is only added to your cart-abandon list once per visit.
+* New: a Stats page with running totals (numbers only, no names, emails or order details): cart and checkout visitors, sales, and recovered sales and revenue (a buyer who left without buying, came back and bought). Add `ccb_recover=1` to the links in your cart-abandon emails so sales from those emails are counted.
+* New: an optional before-and-after picture. Either let the plugin measure for 2 weeks before it switches on, or type in your own figures for the month before.
+* New: an optional tick box, off unless you tick it, to share your site's totals with Cart Conversion Boost. See "External services".
+* ThriveCart sites: the Stats page counts visitors sent to your checkout, and sales if ThriveCart sends buyers to a thank-you page on your site.
+* Fix: if your email tool refuses a sign-up (for example because its connection in Thrive Leads is no longer active), the buyer now goes straight on to the pre-filled checkout instead of waiting and then seeing a form that cannot be sent. A visitor you already know is no longer kept waiting by Silent opt-in either.
+* WooCommerce: when a different person signs up on the same device within WooCommerce's 2-day session, their checkout shows their own name, not the name the previous person typed.
+* MailerLite: a MailerLite embedded form in a "Buy" Button Pop-up now shows on sites that already load MailerLite's script (for example with the MailerLite WooCommerce plugin).
+* "Buy" Button Pop-ups: an email tool's stock heading (such as "Newsletter" or "Sign up for news and special offers") is no longer shown inside the pop-up, so only your own headline shows. Your own headings are kept.
+* "Buy" Button Pop-ups: while the pop-up is open, other pop-up tools (Hustle, Popup Maker, OptinMonster) no longer open on top of it or underneath it for the rest of that page view.
+* WooCommerce: a brand-new visitor who signs up in the pop-up now always reaches a working checkout with the product in the basket. Before, on some sites the checkout could say "your session has expired" and empty the basket.
+* MailerLite: a visitor you already know is now always added to your MailerLite list by Silent opt-in. Before, if they clicked very quickly while MailerLite's form was still loading, the sign-up could be lost.
+* WooCommerce: a visitor who has signed up in the Add to cart pop-up is not asked again on that visit, also on sites where an add-to-cart plugin sends buyers straight to the checkout.
 
 = 0.0.21 =
 * Fix: Silent opt-in with an EmailOctopus form that has reCAPTCHA switched off now sends a visitor you already know to the checkout straight away. Version 0.0.20 waited about 3 seconds first.
@@ -414,6 +442,9 @@ A note on privacy law: UK and EU rules (PECR and the ePrivacy Directive) cover a
 * Initial release
 
 == Upgrade Notice ==
+
+= 0.0.22 =
+Adds WooCommerce support (pre-filled classic and block checkouts, a pop-up on Add to cart buttons) and a Stats page. Nothing changes for ThriveCart sites unless you use the new page.
 
 = 0.0.21 =
 Faster Silent opt-in with EmailOctopus forms that have reCAPTCHA switched off.
@@ -526,3 +557,11 @@ What it is used for: a quicker upgrade to Cart Conversion Boost Pro. When you cl
 What is sent and when: only when you click one of the plugin's upgrade links ("+ Add Another Product", "get Cart Conversion Boost Pro" or the Pro links on the pop-ups screen), your WordPress first and last name (or your display name, if it is not your email or username) and your account email are added to the upgrade page address. Nothing is sent before you click, nothing is sent in the background, and none of your visitors' details are ever sent. This is on by default. To keep the links plain, untick "Fill in my name and email when I open the upgrade page" at the bottom of the plugin's settings page (each admin user chooses for themselves).
 
 Cart Conversion Boost privacy policy: https://cartconversionboost.com/privacy-policy/
+
+= WooCommerce =
+
+On a site with WooCommerce, the visitor's name and email are written to WooCommerce's own customer session on your server, the same place WooCommerce keeps what a buyer types at the checkout. WooCommerce identifies that session with its own cookie and keeps it for 2 days (7 days for a logged-in customer). The plugin sets no cookie of its own.
+
+= Cart Conversion Boost stats (cartconversionboost.com), only if you tick the box =
+
+The "WooCommerce & Stats" page has a tick box, "Share my site's totals with Cart Conversion Boost". It is off unless you tick it. While it is ticked, once a week the plugin sends to https://cartconversionboost.com: your site address, the plugin version, the running totals shown on that page (cart and checkout visitors, sales, recovered sales and recovered revenue with your currency) and your before figures. It never sends anything about your visitors or customers: no names, no emails, no order details. Untick the box to stop. We use the totals to see how well the plugin works across sites. Privacy policy: https://cartconversionboost.com/privacy-policy/
