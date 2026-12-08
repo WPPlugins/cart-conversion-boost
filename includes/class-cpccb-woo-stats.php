@@ -19,7 +19,7 @@ if (!defined('ABSPATH')) {
 class CPCCB_Woo_Stats
 {
     const IS_PRO      = false;
-    const VERSION     = '0.0.22';
+    const VERSION     = '0.0.23';
     const OPT         = 'cpccb_woo_stats';
     const DATA        = 'cpccb_stats_data';
     const PAGE        = 'cpccb-stats';
@@ -64,6 +64,11 @@ class CPCCB_Woo_Stats
         add_action(self::CRON, [$this, 'send_report']);
         add_action(self::CRON . '_first', [$this, 'send_report']);
         add_action('init', [$this, 'schedule']);
+
+        // ThriveCart order notifications (webhook) and the shared admin look.
+        add_action('rest_api_init', [$this, 'register_rest']);
+        // WooCommerce settings now sit on the Settings page and save with it.
+        add_filter('pre_update_option_cpccb_redirector_settings', [$this, 'save_from_settings'], 10, 1);
     }
 
     /* ------------------------------------------------------------------ settings */
@@ -80,7 +85,89 @@ class CPCCB_Woo_Stats
             'supplied_visitors' => '',
             'supplied_sales' => '',
             'share'          => false,  // off unless the site owner ticks it
+            'email_tool'     => '',     // picks the merge fields for the email links
+            'tc_secret'      => '',     // ThriveCart secret word (Settings > API & Webhooks > ThriveCart order validation)
         ];
+    }
+
+    /**
+     * Merge fields for the cart-abandon email link, the same list as the Email Customizer
+     * on cartconversionboost.com. 'name' fills tve_name (never name=, which WordPress reserves).
+     */
+    public static function email_tools(): array
+    {
+        return [
+            'activecampaign'  => ['ActiveCampaign', '%FIRSTNAME%', '%EMAIL%'],
+            'aweber'          => ['AWeber', '{{subscriber.first_name}}', '{{subscriber.email}}'],
+            'birdsend'        => ['BirdSend', '%contact.first_name%', '%contact.email%'],
+            'brevo'           => ['Brevo', '{{contact.FIRSTNAME}}', '{{contact.EMAIL}}'],
+            'campaignmonitor' => ['Campaign Monitor', '[firstname]', '[email]'],
+            'constantcontact' => ['Constant Contact', '[[firstName]]', '[[emailAddress]]'],
+            'drip'            => ['Drip', '{{subscriber.first_name}}', '{{subscriber.email}}'],
+            'emailoctopus'    => ['EmailOctopus', '{{FirstName}}', '{{EmailAddress}}'],
+            'flodesk'         => ['Flodesk', '{{subscriber.firstName}}', '{{subscriber.email}}'],
+            'fluentcrm'       => ['FluentCRM', '{{contact.first_name}}', '{{contact.email}}'],
+            'getresponse'     => ['GetResponse', '{{CONTACT `subscriber_first_name`}}', '{{CONTACT `subscriber_email`}}'],
+            'hubspot'         => ['HubSpot', '{{contact.firstname}}', '{{contact.email}}'],
+            'keap'            => ['Keap', '~Contact.FirstName~', '~Contact.Email~'],
+            'kit'             => ['Kit (ConvertKit)', '{{subscriber.first_name}}', '{{subscriber.email_address}}'],
+            'mailchimp'       => ['Mailchimp', '*|URL:FNAME|*', '*|URL:EMAIL|*'],
+            'mailerlite'      => ['MailerLite', '{$name}', '{$email}'],
+            'mailpoet'        => ['MailPoet', '[mailpoet/subscriber-firstname]', '[mailpoet/subscriber-email]'],
+            'moosend'         => ['Moosend', '#recipient:name#', '#recipient:email#'],
+            'ontraport'       => ['Ontraport', '[First Name]', '[Email]'],
+            'sendy'           => ['Sendy', '[Name,fallback=]', '[Email]'],
+        ];
+    }
+
+    /* ------------------------------------------------------------------ email link markers */
+
+    /** Preset names for links in emails other than cart-abandon emails. */
+    const SRC_PRESETS = ['newsletter', 'customers'];
+    /** Different names counted in one month before the rest go into 'other'. */
+    const SRC_MAX = 10;
+
+    /**
+     * A link from a cart-abandon email carries ccb_recover=1. Only the exact value 1 counts:
+     * any other value is ignored, so it can never be mistaken for a recovered sale.
+     */
+    public static function recover_param(): bool
+    {
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a public email link; it only marks the visit.
+        return isset($_GET['ccb_recover']) && is_scalar($_GET['ccb_recover']) && sanitize_text_field(wp_unslash((string) $_GET['ccb_recover'])) === '1';
+    }
+
+    /** A name for any other email (ccb_src=newsletter): lower-case letters, numbers and hyphens, 20 at most. */
+    public static function src_label($raw): string
+    {
+        if (!is_scalar($raw)) {
+            return '';
+        }
+        $l = strtolower(trim((string) $raw));
+        $l = preg_replace('/[^a-z0-9-]+/', '-', $l);
+        $l = trim(preg_replace('/-+/', '-', $l), '-');
+        return substr($l, 0, 20);
+    }
+
+    public static function src_param(): string
+    {
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a public email link; it only names the visit.
+        return (isset($_GET['ccb_src']) && is_scalar($_GET['ccb_src'])) ? self::src_label(sanitize_text_field(wp_unslash((string) $_GET['ccb_src']))) : '';
+    }
+
+    /**
+     * A short code for this website, added to its ThriveCart links. One ThriveCart account can sell for
+     * several websites; the code tells each site which orders it sent.
+     */
+    public static function site_code(): string
+    {
+        return substr(md5((string) wp_parse_url(home_url('/'), PHP_URL_HOST)), 0, 8);
+    }
+
+    /** A random reference for one trip to a ThriveCart checkout (no personal data). */
+    public static function visit_ref(): string
+    {
+        return substr(str_replace('-', '', wp_generate_uuid4()), 0, 12);
     }
 
     public static function opts(): array
@@ -158,8 +245,8 @@ class CPCCB_Woo_Stats
      */
     public static function final_url(string $target, array $identity): string
     {
-        // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-        $recover = !empty($_GET['ccb_recover']);
+        $recover = self::recover_param();
+        $src = $recover ? '' : self::src_param();
         if (self::is_own_site($target)) {
             // WooCommerce site: our own neutral details as well (the receiver and the page script read either).
             $params = CPCCB_Identity::passthrough_params($identity);
@@ -168,13 +255,27 @@ class CPCCB_Woo_Stats
             }
             if ($recover) {
                 $params['ccb_recover'] = '1';
+            } elseif ($src !== '') {
+                $params['ccb_src'] = $src;
             }
             return CPCCB_Identity::append(self::fresh($target), $params);
         }
         self::count_sent($target, !CPCCB_Identity::is_empty($identity));
+        // A link from an email straight to a CCB URL never shows a page of this site, so the visit is counted here.
+        $staff = is_user_logged_in() && current_user_can('manage_options');
+        if ($recover && !$staff) {
+            self::bump('recover_visits');
+        } elseif ($src !== '' && !$staff) {
+            self::bump_src('tc_src', $src, 'visits');
+        }
         $params = CPCCB_Identity::passthrough_params($identity);
+        // ThriveCart hands these back in its order notification, so the sale can be matched to this visit.
+        $params['passthrough[ccb_id]'] = self::visit_ref();
+        $params['passthrough[ccb_site]'] = self::site_code();
         if ($recover) {
             $params['passthrough[ccb_recover]'] = '1';
+        } elseif ($src !== '') {
+            $params['passthrough[ccb_src]'] = $src;
         }
         return CPCCB_Identity::append($target, $params);
     }
@@ -182,30 +283,68 @@ class CPCCB_Woo_Stats
     /* ------------------------------------------------------------------ counters */
 
     /** Add to a running total. Totals are kept per month, plus a separate "measure only" set. */
-    public static function bump(string $key, float $by = 1): void
+    public static function bump(string $key, float $by = 1, string $bucket = ''): void
     {
         $data = get_option(self::DATA, []);
         if (!is_array($data)) {
             $data = [];
         }
-        $bucket = self::measuring() ? 'measure' : gmdate('Y-m');
-        if (!isset($data['m'][$bucket][$key])) {
+        if ($bucket === '') {
+            $bucket = self::measuring() ? 'measure' : gmdate('Y-m');
+        }
+        if (!isset($data['m'][$bucket][$key]) || !is_numeric($data['m'][$bucket][$key])) {
             $data['m'][$bucket][$key] = 0;
         }
         $data['m'][$bucket][$key] += $by;
         if (empty($data['since'])) {
             $data['since'] = time();
         }
-        // Keep two years of months.
-        if (isset($data['m']) && count($data['m']) > 26) {
-            $keep = $data['m']['measure'] ?? null;
-            unset($data['m']['measure']);
-            ksort($data['m']);
-            $data['m'] = array_slice($data['m'], -24, null, true);
-            if ($keep !== null) {
-                $data['m']['measure'] = $keep;
+        self::trim_months($data);
+        update_option(self::DATA, $data, false);
+    }
+
+    /** Keep two years of months (plus the measure-only and test sets). */
+    private static function trim_months(array &$data): void
+    {
+        if (isset($data['m']) && count($data['m']) > 27) {
+            $keep = [];
+            foreach (['measure', 'test'] as $k) {
+                if (isset($data['m'][$k])) {
+                    $keep[$k] = $data['m'][$k];
+                    unset($data['m'][$k]);
+                }
             }
+            ksort($data['m']);
+            $data['m'] = array_slice($data['m'], -24, null, true) + $keep;
         }
+    }
+
+    /**
+     * Totals for one email name: 'src' (WooCommerce) or 'tc_src' (ThriveCart), field visits, sales or revenue.
+     * More than SRC_MAX names in one month go into 'other'.
+     */
+    public static function bump_src(string $set, string $label, string $field, float $by = 1, string $bucket = ''): void
+    {
+        if ($label === '' || !in_array($set, ['src', 'tc_src'], true) || !in_array($field, ['visits', 'sales', 'revenue'], true)) {
+            return;
+        }
+        $data = get_option(self::DATA, []);
+        if (!is_array($data)) {
+            $data = [];
+        }
+        if ($bucket === '') {
+            $bucket = self::measuring() ? 'measure' : gmdate('Y-m');
+        }
+        $names = isset($data['m'][$bucket][$set]) && is_array($data['m'][$bucket][$set]) ? $data['m'][$bucket][$set] : [];
+        if (!isset($names[$label]) && count($names) >= self::SRC_MAX) {
+            $label = 'other';
+        }
+        $names[$label][$field] = ($names[$label][$field] ?? 0) + $by;
+        $data['m'][$bucket][$set] = $names;
+        if (empty($data['since'])) {
+            $data['since'] = time();
+        }
+        self::trim_months($data);
         update_option(self::DATA, $data, false);
     }
 
@@ -213,7 +352,7 @@ class CPCCB_Woo_Stats
     public static function totals(): array
     {
         $data = get_option(self::DATA, []);
-        $out = ['after' => [], 'measure' => [], 'months' => []];
+        $out = ['after' => [], 'measure' => [], 'test' => [], 'months' => [], 'src' => [], 'tc_src' => []];
         if (!is_array($data) || empty($data['m'])) {
             return $out;
         }
@@ -221,12 +360,25 @@ class CPCCB_Woo_Stats
             if (!is_array($row)) {
                 continue;
             }
-            $to = $bucket === 'measure' ? 'measure' : 'after';
+            $to = in_array($bucket, ['measure', 'test'], true) ? $bucket : 'after';
+            $flat = [];
             foreach ($row as $k => $v) {
+                if (is_array($v)) {
+                    // Email names: added up for the Results page only.
+                    if ($to === 'after' && in_array($k, ['src', 'tc_src'], true)) {
+                        foreach ($v as $label => $f) {
+                            foreach ((array) $f as $fk => $fv) {
+                                $out[$k][$label][$fk] = ($out[$k][$label][$fk] ?? 0) + (float) $fv;
+                            }
+                        }
+                    }
+                    continue;
+                }
                 $out[$to][$k] = ($out[$to][$k] ?? 0) + $v;
+                $flat[$k] = $v;
             }
-            if ($bucket !== 'measure') {
-                $out['months'][$bucket] = $row;
+            if ($to === 'after') {
+                $out['months'][$bucket] = $flat;
             }
         }
         return $out;
@@ -445,13 +597,17 @@ class CPCCB_Woo_Stats
         }
         $this->take_address();
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-        if (!empty($_GET['ccb_recover']) && !$this->is_staff()) {
+        if (self::recover_param() && !$this->is_staff()) {
             self::bump('recover_visits');
             $this->marker_counted = true;
+        } elseif (self::src_param() !== '' && !$this->is_staff() && !$this->src_counted) {
+            self::bump_src('src', self::src_param(), 'visits');
+            $this->src_counted = true;
         }
     }
 
     private $marker_counted = false;
+    private $src_counted = false;
 
     /** The visit marker and the details in the page address, once per request. */
     private $address_taken = false;
@@ -461,13 +617,17 @@ class CPCCB_Woo_Stats
             return;
         }
         $this->address_taken = true;
-        // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-        $marker = !empty($_GET['ccb_recover']);
+        $marker = self::recover_param();
+        $src = $marker ? '' : self::src_param();
         $s = $this->session();
         if ($marker && $s) {
             $this->start_session();
             $s->set('cpccb_marker', 1);
             $this->marker_now = true;
+        } elseif ($src !== '' && $s) {
+            // The last email name seen in the visit gets the sale (unless it turns out to be a recovered sale).
+            $this->start_session();
+            $s->set('cpccb_src', $src);
         }
         if ($this->active()) {
             $id = $this->identity_from_get();
@@ -484,7 +644,7 @@ class CPCCB_Woo_Stats
             return;
         }
         // phpcs:disable WordPress.Security.NonceVerification.Recommended
-        $marker = !empty($_GET['ccb_recover']);
+        $marker = self::recover_param();
 
         // A ThriveCart thank-you page: ThriveCart adds the order to the address.
         if (isset($_GET['thrivecart']) && is_array($_GET['thrivecart']) && !empty($_GET['thrivecart']['order_id'])) {
@@ -496,6 +656,9 @@ class CPCCB_Woo_Stats
         $tc_thanks = isset($_GET['thrivecart']) && is_array($_GET['thrivecart']); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
         if ($marker && !$tc_thanks && !$this->is_staff() && !$this->marker_counted) {
             self::bump('recover_visits');
+        } elseif (!$marker && !$tc_thanks && self::src_param() !== '' && !$this->is_staff() && !$this->src_counted) {
+            self::bump_src(self::woo_active() ? 'src' : 'tc_src', self::src_param(), 'visits');
+            $this->src_counted = true;
         }
 
         if (!self::woo_active()) {
@@ -566,6 +729,13 @@ class CPCCB_Woo_Stats
                 $s->set('cpccb_marker', 1);
                 $this->marker_now = true;
             }
+        } elseif (!empty($_POST['src'])) {
+            $s = $this->session();
+            $label = self::src_label(sanitize_text_field(wp_unslash($_POST['src'])));
+            if ($s && $label !== '') {
+                $this->start_session();
+                $s->set('cpccb_src', $label);
+            }
         }
         if ($this->active() && self::woo_active()) {
             $id = CPCCB_Identity::from_request([
@@ -607,19 +777,26 @@ class CPCCB_Woo_Stats
         }
         $s = $this->session();
         $how = '';
+        $src = '';
         if ($s) {
             if ($s->get('cpccb_marker')) {
                 $how = 'marker';
             } elseif ($s->get('cpccb_returned')) {
                 $how = 'session';
             }
-            foreach (['cpccb_marker', 'cpccb_returned', 'cpccb_last_view', 'cpccb_seen_cart', 'cpccb_seen_checkout', 'cpccb_prefilled'] as $k) {
+            if ($how === '') {
+                // Not a recovered sale: the last email name seen in the visit gets it.
+                $src = self::src_label((string) $s->get('cpccb_src'));
+            }
+            foreach (['cpccb_marker', 'cpccb_returned', 'cpccb_last_view', 'cpccb_seen_cart', 'cpccb_seen_checkout', 'cpccb_prefilled', 'cpccb_src'] as $k) {
                 $s->set($k, null);
             }
         }
         $order->update_meta_data('_cpccb_seen', self::measuring() ? 'measure' : '1');
         if ($how !== '') {
             $order->update_meta_data('_cpccb_recovered', $how);
+        } elseif ($src !== '') {
+            $order->update_meta_data('_cpccb_src', $src);
         }
         $order->save();
     }
@@ -644,6 +821,12 @@ class CPCCB_Woo_Stats
             self::bump('recovered_orders');
             self::bump('recovered_value', $total);
             self::bump($how === 'marker' ? 'recovered_marker' : 'recovered_session');
+        } else {
+            $src = self::src_label((string) $order->get_meta('_cpccb_src'));
+            if ($src !== '') {
+                self::bump_src('src', $src, 'sales');
+                self::bump_src('src', $src, 'revenue', $total);
+            }
         }
         $data = get_option(self::DATA, []);
         if (is_array($data) && empty($data['currency'])) {
@@ -653,37 +836,359 @@ class CPCCB_Woo_Stats
     }
 
     /** ThriveCart thank-you page on this site: count the order once (by its ThriveCart order number). */
-    private function thrivecart_order(array $get): void
+    /** The value of the first key with this name anywhere in a nested array (ThriveCart nests passthrough values). */
+    private static function deep_value($arr, string $key): string
     {
-        $tc = $get['thrivecart'];
-        $oid = sanitize_text_field((string) $tc['order_id']);
-        if ($oid === '' || $this->is_staff()) {
-            return;
+        if (!is_array($arr)) {
+            return '';
+        }
+        foreach ($arr as $k => $v) {
+            if ((string) $k === $key && is_scalar($v)) {
+                return (string) $v;
+            }
+        }
+        foreach ($arr as $v) {
+            if (is_array($v)) {
+                $found = self::deep_value($v, $key);
+                if ($found !== '') {
+                    return $found;
+                }
+            }
+        }
+        return '';
+    }
+
+    /** Where a ThriveCart order is counted: the test set, the measure-only set or this month. */
+    private static function tc_bucket(bool $test): string
+    {
+        if ($test) {
+            return 'test';
+        }
+        return self::measuring() ? 'measure' : gmdate('Y-m');
+    }
+
+    /**
+     * Count one ThriveCart order, once, whether it is reported by the order notification (webhook)
+     * or seen on the seller's thank-you page first.
+     *
+     * $how: 'hook' or 'thanks'. $marks: ccb (came through CCB), recover ('1' from a cart-abandon email), src (email name).
+     * Returns 'counted', 'added' (more revenue on a known order), 'known' or 'duplicate'.
+     */
+    private static function record_tc_order(string $oid, float $total, array $marks, string $how, string $bucket, string $event = '', string $currency = ''): string
+    {
+        $data = get_option(self::DATA, []);
+        if (!is_array($data)) {
+            $data = [];
+        }
+        $map = isset($data['tc_map']) && is_array($data['tc_map']) ? $data['tc_map'] : [];
+        $events = isset($data['tc_events']) && is_array($data['tc_events']) ? $data['tc_events'] : [];
+        // Orders seen on the thank-you page before this version.
+        $old = isset($data['tc_ids']) && is_array($data['tc_ids']) ? $data['tc_ids'] : [];
+        $hash = substr(md5($oid), 0, 12);
+        if ($event !== '') {
+            $eh = substr(md5($event), 0, 12);
+            if (in_array($eh, $events, true)) {
+                return 'duplicate';
+            }
+            $events[] = $eh;
+            $data['tc_events'] = array_slice($events, -500);
+        }
+        if ($currency !== '' && empty($data['tc_currency'])) {
+            $data['tc_currency'] = strtoupper(sanitize_key($currency));
+        }
+        $ccb = !empty($marks['ccb']) || !empty($marks['recover']) || ($marks['src'] ?? '') !== '';
+        $recover = !empty($marks['recover']);
+        $src = $recover ? '' : (string) ($marks['src'] ?? '');
+        $bumps = [];
+        $src_bumps = [];
+
+        if (isset($map[$hash]) || in_array($hash, $old, true)) {
+            $m = $map[$hash] ?? ['b' => $bucket, 'c' => 1, 'r' => 0, 's' => '', 'w' => 0, 't' => time()];
+            $result = 'known';
+            if ($how === 'hook' && empty($m['w'])) {
+                // Seen on the thank-you page first: only the all-orders figure is new.
+                $m['w'] = 1;
+                $bumps[] = ['tc_all_orders', 1, $m['b']];
+                $bumps[] = ['tc_all_value', $total, $m['b']];
+                if (empty($m['c']) && $ccb) {
+                    $m['c'] = 1;
+                    $m['r'] = $recover ? 1 : 0;
+                    $m['s'] = $src;
+                    $bumps[] = ['tc_orders', 1, $m['b']];
+                    $bumps[] = ['tc_order_value', $total, $m['b']];
+                    if ($recover) {
+                        $bumps[] = ['tc_recovered_orders', 1, $m['b']];
+                        $bumps[] = ['tc_recovered_value', $total, $m['b']];
+                    } elseif ($src !== '') {
+                        $src_bumps[] = [$src, 'sales', 1, $m['b']];
+                        $src_bumps[] = [$src, 'revenue', $total, $m['b']];
+                    }
+                }
+                $result = 'counted';
+            } elseif ($how === 'hook' && $event !== '') {
+                // A new notification for the same order (an upsell, for example): more revenue, not another sale.
+                $bumps[] = ['tc_all_value', $total, $m['b']];
+                if (!empty($m['c'])) {
+                    $bumps[] = ['tc_order_value', $total, $m['b']];
+                }
+                if (!empty($m['r'])) {
+                    $bumps[] = ['tc_recovered_value', $total, $m['b']];
+                } elseif (!empty($m['s'])) {
+                    $src_bumps[] = [$m['s'], 'revenue', $total, $m['b']];
+                }
+                $result = 'added';
+            }
+            $map[$hash] = $m;
+        } else {
+            $map[$hash] = ['b' => $bucket, 'c' => $ccb ? 1 : 0, 'r' => $recover ? 1 : 0, 's' => $src, 'w' => $how === 'hook' ? 1 : 0, 't' => time()];
+            if ($how === 'hook') {
+                $bumps[] = ['tc_all_orders', 1, $bucket];
+                $bumps[] = ['tc_all_value', $total, $bucket];
+            }
+            if ($ccb || $how === 'thanks') {
+                // The thank-you page fallback counts every order it sees, as before.
+                $map[$hash]['c'] = 1;
+                $bumps[] = ['tc_orders', 1, $bucket];
+                $bumps[] = ['tc_order_value', $total, $bucket];
+            }
+            if ($recover) {
+                $bumps[] = ['tc_recovered_orders', 1, $bucket];
+                $bumps[] = ['tc_recovered_value', $total, $bucket];
+            } elseif ($src !== '') {
+                $src_bumps[] = [$src, 'sales', 1, $bucket];
+                $src_bumps[] = [$src, 'revenue', $total, $bucket];
+            }
+            $result = 'counted';
+        }
+
+        // Keep about 90 days of orders (2,000 at most) so refunds can find them.
+        $cut = time() - 90 * DAY_IN_SECONDS;
+        $map = array_filter($map, function ($m) use ($cut) {
+            return (int) ($m['t'] ?? 0) >= $cut;
+        });
+        if (count($map) > 2000) {
+            $map = array_slice($map, -2000, null, true);
+        }
+        $data['tc_map'] = $map;
+        update_option(self::DATA, $data, false);
+
+        foreach ($bumps as $b) {
+            self::bump($b[0], (float) $b[1], $b[2]);
+        }
+        foreach ($src_bumps as $b) {
+            self::bump_src('tc_src', $b[0], $b[1], (float) $b[2], $b[3]);
+        }
+        return $result;
+    }
+
+    /**
+     * Remember a ThriveCart product from an order notification and say whether its order counts on this site.
+     * A product counts unless it has only ever sold through another website's links, or the seller unticked it.
+     * An order sent by another website never counts here.
+     */
+    private static function tc_product_seen(string $pid, string $name, string $site, bool $test): bool
+    {
+        $own = self::site_code();
+        if ($pid === '') {
+            return $site === '' || $site === $own;
         }
         $data = get_option(self::DATA, []);
         if (!is_array($data)) {
             $data = [];
         }
-        $seen = isset($data['tc_ids']) && is_array($data['tc_ids']) ? $data['tc_ids'] : [];
+        $list = isset($data['tc_products']) && is_array($data['tc_products']) ? $data['tc_products'] : [];
+        $row = isset($list[$pid]) && is_array($list[$pid]) ? $list[$pid] : ['n' => '', 'own' => 0, 'other' => 0, 'man' => null];
+        $name = trim(sanitize_text_field($name));
+        if ($name !== '') {
+            $row['n'] = substr($name, 0, 120);
+        }
+        if (!$test && $site === $own) {
+            $row['own'] = 1;
+        } elseif (!$test && $site !== '') {
+            $row['other'] = 1;
+        }
+        $row['t'] = time();
+        $list[$pid] = $row;
+        if (count($list) > 200) {
+            uasort($list, function ($a, $b) {
+                return (int) ($b['t'] ?? 0) <=> (int) ($a['t'] ?? 0);
+            });
+            $list = array_slice($list, 0, 200, true);
+        }
+        $data['tc_products'] = $list;
+        update_option(self::DATA, $data, false);
+        if ($site !== '' && $site !== $own) {
+            return false;
+        }
+        return self::tc_product_counts($row);
+    }
+
+    /** Ticked: set by the seller, otherwise yes unless only another website has sold it. */
+    public static function tc_product_counts(array $row): bool
+    {
+        if (isset($row['man']) && $row['man'] !== null) {
+            return (bool) $row['man'];
+        }
+        return !empty($row['own']) || empty($row['other']);
+    }
+
+    /** A ThriveCart refund: take the amount off the figures the order was counted in. */
+    private static function record_tc_refund(string $oid, float $amount, string $event = ''): string
+    {
+        $data = get_option(self::DATA, []);
+        if (!is_array($data)) {
+            $data = [];
+        }
+        $events = isset($data['tc_events']) && is_array($data['tc_events']) ? $data['tc_events'] : [];
+        if ($event !== '') {
+            $eh = substr(md5($event), 0, 12);
+            if (in_array($eh, $events, true)) {
+                return 'duplicate';
+            }
+            $events[] = $eh;
+            $data['tc_events'] = array_slice($events, -500);
+            update_option(self::DATA, $data, false);
+        }
         $hash = substr(md5($oid), 0, 12);
-        if (in_array($hash, $seen, true)) {
+        $m = isset($data['tc_map'][$hash]) && is_array($data['tc_map'][$hash]) ? $data['tc_map'][$hash] : null;
+        if (!$m) {
+            return 'unknown';
+        }
+        $b = (string) $m['b'];
+        self::bump('tc_refunds', 1, $b);
+        self::bump('tc_refund_value', $amount, $b);
+        if (!empty($m['w'])) {
+            self::bump('tc_all_value', -$amount, $b);
+        }
+        if (!empty($m['c'])) {
+            self::bump('tc_order_value', -$amount, $b);
+        }
+        if (!empty($m['r'])) {
+            self::bump('tc_recovered_value', -$amount, $b);
+        } elseif (!empty($m['s'])) {
+            self::bump_src('tc_src', (string) $m['s'], 'revenue', -$amount, $b);
+        }
+        return 'refunded';
+    }
+
+    /** Fallback: the buyer lands on the seller's thank-you page with ThriveCart's order details in the address. */
+    private function thrivecart_order(array $get): void
+    {
+        $tc = $get['thrivecart'];
+        $oid = sanitize_text_field((string) ($tc['order_id'] ?? ''));
+        if ($oid === '' || $this->is_staff()) {
             return;
         }
-        $seen[] = $hash;
-        $data['tc_ids'] = array_slice($seen, -500);
-        if (empty($data['tc_currency']) && !empty($tc['order_currency'])) {
-            $data['tc_currency'] = strtoupper(sanitize_key((string) $tc['order_currency']));
+        // Once ThriveCart's order notifications arrive, they count every order; the thank-you page steps aside.
+        $data = get_option(self::DATA, []);
+        if (is_array($data) && !empty($data['tc_last']) && time() - (int) $data['tc_last'] < 30 * DAY_IN_SECONDS) {
+            return;
         }
-        update_option(self::DATA, $data, false);
-
         // ThriveCart gives the order total in the smallest unit (cents, pence).
         $total = isset($tc['order_total']) && is_numeric($tc['order_total']) ? ((float) $tc['order_total']) / 100 : 0;
-        self::bump('tc_orders');
-        self::bump('tc_order_value', $total);
-        if (self::has_key_deep($get, 'ccb_recover')) {
-            self::bump('tc_recovered_orders');
-            self::bump('tc_recovered_value', $total);
+        $site = sanitize_key(self::deep_value($get, 'ccb_site'));
+        if ($site !== '' && $site !== self::site_code()) {
+            return; // sent by another website on the same ThriveCart account
         }
+        $marks = [
+            'ccb'     => self::deep_value($get, 'ccb_id') !== '',
+            'recover' => self::deep_value($get, 'ccb_recover') === '1',
+            'src'     => self::src_label(self::deep_value($get, 'ccb_src')),
+        ];
+        self::record_tc_order($oid, $total, $marks, 'thanks', self::tc_bucket(false), '', (string) ($tc['order_currency'] ?? ''));
+    }
+
+    /* ------------------------------------------------------------------ ThriveCart order notifications */
+
+    /** The address to paste into ThriveCart: Settings > API & Webhooks > Webhooks. */
+    public static function webhook_url(): string
+    {
+        return rest_url('cpccb/v1/thrivecart');
+    }
+
+    public function register_rest(): void
+    {
+        register_rest_route('cpccb/v1', '/thrivecart', [
+            'methods'             => ['GET', 'HEAD', 'POST'],
+            'callback'            => [$this, 'webhook'],
+            // ThriveCart cannot log in; each notification is checked against the seller's secret word instead.
+            'permission_callback' => '__return_true',
+        ]);
+    }
+
+    /**
+     * ThriveCart order notification. Always answers 200 quickly, so ThriveCart keeps the webhook switched on.
+     * Counts nothing unless the secret word matches the one saved on the Results page.
+     */
+    public function webhook(\WP_REST_Request $req)
+    {
+        $reply = function (string $status) {
+            return new \WP_REST_Response(['ok' => true, 'status' => $status], 200);
+        };
+        if ($req->get_method() !== 'POST') {
+            return $reply('ready'); // ThriveCart checks the address with HEAD (or GET) before saving it.
+        }
+        $p = $req->get_params();
+        if (!is_array($p) || empty($p['event'])) {
+            return $reply('ignored');
+        }
+        $opts = self::opts();
+        $secret = (string) ($opts['tc_secret'] ?? '');
+        $given = isset($p['thrivecart_secret']) && is_scalar($p['thrivecart_secret']) ? (string) $p['thrivecart_secret'] : '';
+        $data = get_option(self::DATA, []);
+        if (!is_array($data)) {
+            $data = [];
+        }
+        if ($secret === '' || $given === '' || !hash_equals($secret, $given)) {
+            // Remembered so the Results page can say the secret word is missing or does not match.
+            $data['tc_unverified'] = time();
+            update_option(self::DATA, $data, false);
+            return $reply('secret');
+        }
+        $account = isset($p['thrivecart_account']) && is_scalar($p['thrivecart_account']) ? sanitize_key((string) $p['thrivecart_account']) : '';
+        if ($account !== '') {
+            if (empty($data['tc_account'])) {
+                $data['tc_account'] = $account;
+            } elseif ($data['tc_account'] !== $account) {
+                return $reply('account');
+            }
+        }
+        $test = isset($p['mode']) && (string) $p['mode'] === 'test';
+        $data['tc_last'] = time();
+        $data['tc_last_mode'] = $test ? 'test' : 'live';
+        update_option(self::DATA, $data, false);
+
+        $event = sanitize_text_field((string) $p['event']);
+        $event_id = isset($p['event_id']) && is_scalar($p['event_id']) ? sanitize_text_field((string) $p['event_id']) : '';
+        $oid = isset($p['order_id']) && is_scalar($p['order_id']) ? sanitize_text_field((string) $p['order_id']) : '';
+        if ($oid === '' && isset($p['order']['id']) && is_scalar($p['order']['id'])) {
+            $oid = sanitize_text_field((string) $p['order']['id']);
+        }
+        if ($oid === '') {
+            return $reply('ignored');
+        }
+        if ($event === 'order.success') {
+            // Which website sent this order? One ThriveCart account can sell for several sites.
+            $site = sanitize_key(self::deep_value($p, 'ccb_site'));
+            $pid = isset($p['base_product']) && is_scalar($p['base_product']) ? sanitize_key((string) $p['base_product']) : '';
+            $pname = self::deep_value($p, 'base_product_name');
+            if (!self::tc_product_seen($pid, $pname, $site, $test)) {
+                return $reply($site !== '' && $site !== self::site_code() ? 'other-site' : 'other-product');
+            }
+            $cents = isset($p['order']['total']) && is_numeric($p['order']['total']) ? (float) $p['order']['total'] : 0;
+            $marks = [
+                'ccb'     => self::deep_value($p, 'ccb_id') !== '',
+                'recover' => self::deep_value($p, 'ccb_recover') === '1',
+                'src'     => self::src_label(self::deep_value($p, 'ccb_src')),
+            ];
+            $currency = isset($p['currency']) && is_scalar($p['currency']) ? (string) $p['currency'] : '';
+            return $reply(self::record_tc_order($oid, $cents / 100, $marks, 'hook', self::tc_bucket($test), $event_id, $currency));
+        }
+        if ($event === 'order.refund') {
+            $cents = isset($p['refund']['amount']) && is_numeric($p['refund']['amount']) ? (float) $p['refund']['amount'] : 0;
+            return $reply(self::record_tc_refund($oid, $cents / 100, $event_id));
+        }
+        return $reply('ignored');
     }
 
     /* ------------------------------------------------------------------ front end */
@@ -722,7 +1227,25 @@ class CPCCB_Woo_Stats
             'product'     => $this->free_product_id(),
             'pro'         => self::IS_PRO,
             'cpccb_base'  => esc_url_raw(home_url('/cpccb/')),
+            'tc_hosts'    => $this->tc_hosts(),
+            'site'        => self::site_code(),
         ]);
+    }
+
+    /** ThriveCart checkouts on the seller's own domain (pay.example.com), so their links get the same values. */
+    private function tc_hosts(): array
+    {
+        $all = $this->settings->get_settings();
+        $hosts = [];
+        foreach ((array) ($all['checkout_domains'] ?? []) as $d) {
+            $h = strtolower(trim((string) $d));
+            $h = (string) preg_replace('#^https?://#', '', $h);
+            $h = (string) preg_replace('#[/:].*$#', '', $h);
+            if ($h !== '') {
+                $hosts[] = $h;
+            }
+        }
+        return array_values(array_unique($hosts));
     }
 
     /* ------------------------------------------------------------------ sharing */
@@ -786,7 +1309,7 @@ class CPCCB_Woo_Stats
 
     public function menu(): void
     {
-        add_submenu_page('cart-conversion-boost', 'WooCommerce & Stats', 'WooCommerce & Stats', 'manage_options', self::PAGE, [$this, 'render']);
+        add_submenu_page('cart-conversion-boost', 'Results', 'Results', 'manage_options', self::PAGE, [$this, 'render']);
     }
 
     public function save(): void
@@ -798,8 +1321,29 @@ class CPCCB_Woo_Stats
         $o = self::opts();
         $in = wp_unslash($_POST);
 
-        $o['woo_popup']  = isset($in['woo_popup']) ? absint($in['woo_popup']) : 0;
-        $o['empty_cart'] = !empty($in['empty_cart']);
+        // The WooCommerce choices now live on the Settings page (save_from_settings).
+        if (isset($in['tc_secret']) && is_string($in['tc_secret']) && trim($in['tc_secret']) !== '') {
+            $o['tc_secret'] = trim(sanitize_text_field($in['tc_secret']));
+        }
+        if (!empty($in['tc_products_present'])) {
+            // The seller's ticks: kept only where they differ from what the plugin worked out.
+            $data = get_option(self::DATA, []);
+            if (is_array($data) && !empty($data['tc_products']) && is_array($data['tc_products'])) {
+                $ticked = isset($in['tc_products']) && is_array($in['tc_products']) ? array_map('sanitize_key', array_keys($in['tc_products'])) : [];
+                foreach ($data['tc_products'] as $pid => $row) {
+                    $row['man'] = null;
+                    $auto = self::tc_product_counts($row);
+                    $want = in_array((string) $pid, $ticked, true);
+                    $data['tc_products'][$pid]['man'] = $want === $auto ? null : ($want ? 1 : 0);
+                }
+                update_option(self::DATA, $data, false);
+            }
+        }
+        if (!empty($in['tc_secret_clear'])) {
+            $o['tc_secret'] = '';
+        }
+        $tool = isset($in['email_tool']) ? sanitize_key($in['email_tool']) : '';
+        $o['email_tool'] = isset(self::email_tools()[$tool]) ? $tool : '';
         $was_sharing     = !empty($o['share']);
         $o['share']      = !empty($in['share']);
         if ($o['share'] && !$was_sharing && !wp_next_scheduled(self::CRON . '_first')) {
@@ -829,8 +1373,29 @@ class CPCCB_Woo_Stats
         update_option(self::OPT, $o, false);
         $this->schedule();
         self::purge_page_cache();
-        wp_safe_redirect(add_query_arg(['page' => self::PAGE, 'saved' => 1], admin_url('admin.php')));
+        $view = isset($in['checkout']) ? sanitize_key($in['checkout']) : '';
+        wp_safe_redirect(add_query_arg(array_filter(['page' => self::PAGE, 'saved' => 1, 'checkout' => $view]), admin_url('admin.php')));
         exit;
+    }
+
+    /**
+     * The WooCommerce choices on the Settings page are posted with the main settings form
+     * (options.php checks its nonce and the user's rights before saving). Save them here.
+     */
+    public function save_from_settings($value)
+    {
+        // phpcs:disable WordPress.Security.NonceVerification.Missing -- options.php has already checked the settings form's nonce.
+        if (!is_admin() || !current_user_can('manage_options') || !isset($_POST['option_page']) || $_POST['option_page'] !== 'cpccb_settings_group'
+            || empty($_POST['cpccb_woo']) || !is_array($_POST['cpccb_woo'])) {
+            return $value;
+        }
+        $o = self::opts();
+        $o['woo_popup'] = isset($_POST['cpccb_woo']['woo_popup']) ? absint(wp_unslash($_POST['cpccb_woo']['woo_popup'])) : 0;
+        $o['empty_cart'] = !empty($_POST['cpccb_woo']['empty_cart']);
+        // phpcs:enable
+        update_option(self::OPT, $o, false);
+        self::purge_page_cache();
+        return $value;
     }
 
     /**
@@ -878,98 +1443,349 @@ class CPCCB_Woo_Stats
         $a = $t['after'];
         $m = $t['measure'];
         $data = get_option(self::DATA, []);
-        $cur = is_array($data) ? (string) ($data['currency'] ?? '') : '';
-        $tc_cur = is_array($data) ? (string) ($data['tc_currency'] ?? '') : '';
+        $data = is_array($data) ? $data : [];
         $woo = self::woo_active();
         $measuring = self::measuring();
         $g = function (array $row, string $k) {
-            return $row[$k] ?? 0;
+            return (float) ($row[$k] ?? 0);
         };
+        $all_products = (array) $this->settings->get_products();
+        $products = self::IS_PRO ? $all_products : array_slice($all_products, 0, 1);
+        $kind = CPCCB_Admin_Screens::checkout_kind($all_products);
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- chooses which checkout's numbers to show.
+        $want = isset($_GET['checkout']) ? sanitize_key(wp_unslash($_GET['checkout'])) : '';
+        $view = $kind === 'both' ? ($want === 'thrivecart' ? 'thrivecart' : ($want === 'woo' ? 'woo' : 'thrivecart')) : $kind;
+        $tc = $view === 'thrivecart';
+        $cur = $tc ? (string) ($data['tc_currency'] ?? '') : (string) ($data['currency'] ?? '');
+        $money = function ($v) use ($cur) {
+            return trim(self::n($v, 2) . ' ' . $cur);
+        };
+        $came_back = $g($a, 'recover_visits');
+        if ($tc) {
+            $filled = $g($a, 'tc_prefilled');
+            $sales = $g($a, 'tc_orders');
+            $sales_value = $g($a, 'tc_order_value');
+            $rec = $g($a, 'tc_recovered_orders');
+            $rec_value = $g($a, 'tc_recovered_value');
+            $left = max(0, $g($a, 'tc_sent') - $sales);
+            $src = $t['tc_src'];
+        } else {
+            $filled = $g($a, 'checkouts_prefilled');
+            $sales = $g($a, 'orders');
+            $sales_value = $g($a, 'order_value');
+            $rec = $g($a, 'recovered_orders');
+            $rec_value = $g($a, 'recovered_value');
+            $left = max(0, $g($a, 'checkout_visitors') - $sales);
+            $src = $t['src'];
+        }
+        ksort($src);
+        $src_sales = 0;
+        $src_value = 0;
+        foreach ($src as $row) {
+            $src_sales += (float) ($row['sales'] ?? 0);
+            $src_value += (float) ($row['revenue'] ?? 0);
+        }
+        $connected = !empty($data['tc_last']);
+        $refused = !empty($data['tc_unverified']) && (int) $data['tc_unverified'] > (int) ($data['tc_last'] ?? 0);
+        $tests = $t['test'];
         $page_key = $o['supplied_page'] === 'checkout' ? 'checkout_visitors' : 'cart_visitors';
-        $recover_link = add_query_arg(['ccb_recover' => 1], $woo && function_exists('wc_get_checkout_url') ? wc_get_checkout_url() : home_url('/'));
+        $base = $woo && function_exists('wc_get_checkout_url') ? wc_get_checkout_url() : home_url('/');
+        $tools = self::email_tools();
+        $tool = isset($tools[$o['email_tool']]) ? $o['email_tool'] : '';
+        $first = $tool ? $tools[$tool][1] : '[first name]';
+        $mail = $tool ? $tools[$tool][2] : '[email]';
+        $link_options = [];
+        if ($woo && !$tc) {
+            $link_options[$base] = 'Your checkout page';
+        }
+        foreach ($products as $p) {
+            if (!empty($p['url']) && isset($p['id'])) {
+                $u = home_url('/cpccb/' . (int) $p['id']);
+                $link_options[$u] = (string) $p['name'] . ' (' . preg_replace('#^https?://#', '', $u) . ')';
+            }
+        }
+        if ($woo && $tc) {
+            $link_options[$base] = 'Your WooCommerce checkout page';
+        }
+        $link_base = $link_options ? (string) array_key_first($link_options) : $base;
+        $nice = function ($ts) {
+            return wp_date(get_option('date_format'), (int) $ts);
+        };
         ?>
-        <div class="wrap" style="max-width:900px">
-            <h1>Cart Conversion Boost: WooCommerce &amp; Stats</h1>
+        <div class="wrap ccb-admin">
+            <header class="ccb-head">
+                <div class="ccb-head-text">
+                    <h1>Results</h1>
+                    <p class="ccb-intro">How many buyers Cart Conversion Boost sends to your checkout, how many buy, and how many come back from your cart-abandon emails. Totals only: no names, emails or order details are kept.</p>
+                </div>
+                <?php if ($kind === 'both') : ?>
+                    <nav class="ccb-switcher" aria-label="Checkout">
+                        <a href="<?php echo esc_url(add_query_arg(['page' => self::PAGE, 'checkout' => 'thrivecart'], admin_url('admin.php'))); ?>"<?php echo $tc ? ' aria-current="page"' : ''; ?>>ThriveCart</a>
+                        <a href="<?php echo esc_url(add_query_arg(['page' => self::PAGE, 'checkout' => 'woo'], admin_url('admin.php'))); ?>"<?php echo $tc ? '' : ' aria-current="page"'; ?>>WooCommerce</a>
+                    </nav>
+                <?php endif; ?>
+            </header>
             <?php if (!empty($_GET['saved'])) : // phpcs:ignore WordPress.Security.NonceVerification.Recommended ?>
-                <div class="notice notice-success"><p>Saved.</p></div>
+                <div class="notice notice-success is-dismissible"><p>Saved.</p></div>
             <?php endif; ?>
             <?php if ($measuring) : ?>
-                <div class="notice notice-warning"><p><strong>Measure only is on until <?php echo esc_html(wp_date(get_option('date_format'), (int) $o['measure_until'])); ?>.</strong> Cart Conversion Boost is counting your cart visitors and sales, and is not pre-filling or showing pop-ups yet. Your Buy links still go to your checkout.</p></div>
+                <div class="notice notice-warning"><p><strong>Measure only is on until <?php echo esc_html($nice($o['measure_until'])); ?>.</strong> Cart Conversion Boost is counting your checkout visitors and sales, and is not filling in checkouts or showing pop-ups yet. Your Buy links still go to your checkout.</p></div>
             <?php endif; ?>
 
-            <h2>Your numbers</h2>
-            <p>Running totals only. No names, emails or order details are kept here.</p>
-            <table class="widefat striped" style="max-width:760px">
-                <thead><tr><th></th><th>Before (measure only)</th><th>With Cart Conversion Boost</th></tr></thead>
-                <tbody>
-                <?php if ($woo) : ?>
-                    <tr><td>Visitors to the cart</td><td><?php echo esc_html(self::n($g($m, 'cart_visitors'))); ?></td><td><?php echo esc_html(self::n($g($a, 'cart_visitors'))); ?></td></tr>
-                    <tr><td>Visitors to the checkout</td><td><?php echo esc_html(self::n($g($m, 'checkout_visitors'))); ?></td><td><?php echo esc_html(self::n($g($a, 'checkout_visitors'))); ?></td></tr>
-                    <tr><td>Checkouts opened pre-filled</td><td>-</td><td><?php echo esc_html(self::n($g($a, 'checkouts_prefilled'))); ?></td></tr>
-                    <tr><td>Sales (paid orders)</td><td><?php echo esc_html(self::n($g($m, 'orders'))); ?></td><td><?php echo esc_html(self::n($g($a, 'orders'))); ?></td></tr>
-                    <tr><td>Share of <?php echo esc_html($o['supplied_page']); ?> visitors who bought</td><td><?php echo esc_html(self::rate($g($m, 'orders'), $g($m, $page_key))); ?></td><td><?php echo esc_html(self::rate($g($a, 'orders'), $g($a, $page_key))); ?></td></tr>
-                    <tr><td><strong>Recovered sales</strong> (left without buying, came back and bought)</td><td>-</td><td><strong><?php echo esc_html(self::n($g($a, 'recovered_orders'))); ?></strong> (<?php echo esc_html(self::n($g($a, 'recovered_marker'))); ?> from your emails, <?php echo esc_html(self::n($g($a, 'recovered_session'))); ?> came back on their own)</td></tr>
-                    <tr><td><strong>Recovered revenue</strong></td><td>-</td><td><strong><?php echo esc_html(self::n($g($a, 'recovered_value'), 2) . ' ' . $cur); ?></strong></td></tr>
+            <p class="ccb-summary">
+                <?php if ($tc) : ?>
+                    Since you installed Cart Conversion Boost, <strong><?php echo esc_html(self::n($filled)); ?> buyers</strong> reached your ThriveCart checkout already filled in<?php if ($connected) : ?>, and <strong><?php echo esc_html(self::n($sales)); ?> of them bought</strong><?php endif; ?>.
+                    <?php if ($connected || $rec > 0) : ?>Another <strong><?php echo esc_html(self::n($rec)); ?></strong> left without buying, came back from your cart-abandon emails and bought, worth <strong><?php echo esc_html($money($rec_value)); ?></strong>.<?php endif; ?>
+                    <?php if (!$connected) : ?>Connect your ThriveCart sales below to see how many of them bought.<?php endif; ?>
+                <?php else : ?>
+                    Since you installed Cart Conversion Boost, <strong><?php echo esc_html(self::n($filled)); ?> buyers</strong> reached your WooCommerce checkout already filled in, and your shop took <strong><?php echo esc_html(self::n($sales)); ?> paid orders</strong>. Another <strong><?php echo esc_html(self::n($rec)); ?></strong> left without buying, came back and bought, worth <strong><?php echo esc_html($money($rec_value)); ?></strong> (<?php echo esc_html(self::n($g($a, 'recovered_marker'))); ?> of them from your cart-abandon emails).
                 <?php endif; ?>
-                    <tr><td>Visits from your cart-abandon emails</td><td>-</td><td><?php echo esc_html(self::n($g($a, 'recover_visits'))); ?></td></tr>
-                    <tr><td>ThriveCart: visitors sent to your checkout</td><td><?php echo esc_html(self::n($g($m, 'tc_sent'))); ?></td><td><?php echo esc_html(self::n($g($a, 'tc_sent'))); ?> (<?php echo esc_html(self::n($g($a, 'tc_prefilled'))); ?> pre-filled)</td></tr>
-                    <tr><td>ThriveCart: sales seen on your thank-you page</td><td><?php echo esc_html(self::n($g($m, 'tc_orders'))); ?></td><td><?php echo esc_html(self::n($g($a, 'tc_orders'))); ?></td></tr>
-                    <tr><td>ThriveCart: recovered sales and revenue</td><td>-</td><td><?php echo esc_html(self::n($g($a, 'tc_recovered_orders')) . ' / ' . self::n($g($a, 'tc_recovered_value'), 2) . ' ' . $tc_cur); ?></td></tr>
-                </tbody>
-            </table>
-            <?php if ($o['baseline'] === 'supplied' && $o['supplied_visitors'] !== '' && $o['supplied_sales'] !== '') : ?>
-                <p><strong>Your own figures for the month before:</strong> <?php echo esc_html(self::n($o['supplied_visitors'])); ?> <?php echo esc_html($o['supplied_page']); ?> visitors, <?php echo esc_html(self::n($o['supplied_sales'])); ?> sales = <?php echo esc_html(self::rate($o['supplied_sales'], $o['supplied_visitors'])); ?> (supplied by you, not measured by the plugin).</p>
-            <?php endif; ?>
-            <p class="description">A sale is counted when the order is paid (Processing or Completed). ThriveCart sales can only be seen if ThriveCart sends buyers to a thank-you page on this site ("Send them to a URL" in your ThriveCart product).</p>
+                <?php if ($src_sales > 0) : ?>Your other emails brought back <strong><?php echo esc_html(self::n($src_sales)); ?> more buyers</strong>, worth <strong><?php echo esc_html($money($src_value)); ?></strong>.<?php endif; ?>
+            </p>
 
-            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+            <div class="ccb-tiles">
+                <div class="ccb-tile"><div class="ccb-tile-k">Checkouts opened filled in</div><div class="ccb-tile-v"><?php echo esc_html(self::n($filled)); ?></div></div>
+                <div class="ccb-tile"><div class="ccb-tile-k"><?php echo $tc ? 'Sales from those buyers' : 'Sales (paid orders)'; ?></div><div class="ccb-tile-v"><?php echo ($tc && !$connected) ? '-' : esc_html(self::n($sales)); ?></div><div class="ccb-tile-s"><?php echo ($tc && !$connected) ? 'Connect your ThriveCart sales below' : esc_html($money($sales_value)); ?></div></div>
+                <div class="ccb-tile"><div class="ccb-tile-k">Came back from your emails</div><div class="ccb-tile-v"><?php echo esc_html(self::n($came_back)); ?></div></div>
+                <div class="ccb-tile ccb-tile-main"><div class="ccb-tile-k">Recovered sales</div><div class="ccb-tile-v"><?php echo esc_html(self::n($rec)); ?></div><div class="ccb-tile-s"><?php echo esc_html($money($rec_value)); ?></div></div>
+            </div>
+            <p class="ccb-small"><?php echo $tc ? 'ThriveCart sales come from ThriveCart\'s order notifications (set up below), or from your thank-you page until you connect them.' : 'WooCommerce sales count once the order is paid (Processing or Completed).'; ?></p>
+
+            <details>
+                <summary>All figures, with before and after</summary>
+                <div class="ccb-table-wrap" style="margin-top:10px">
+                    <table class="ccb-table" style="background:#fff;border:1px solid #dcdcde;max-width:820px">
+                        <thead><tr><th scope="col"></th><th scope="col" class="ccb-num">Before (measure only)</th><th scope="col" class="ccb-num">With Cart Conversion Boost</th></tr></thead>
+                        <tbody>
+                        <?php
+                        $rows = [];
+                        if ($tc) {
+                            $rows = [
+                                ['Visitors sent to your checkout', self::n($g($m, 'tc_sent')), self::n($g($a, 'tc_sent'))],
+                                ['Checkouts opened filled in', '-', self::n($filled)],
+                                ['Sales from those visitors', self::n($g($m, 'tc_orders')), self::n($sales)],
+                                ['Revenue from those sales', $money($g($m, 'tc_order_value')), $money($sales_value)],
+                                ['Share who bought', self::rate($g($m, 'tc_orders'), $g($m, 'tc_sent')), self::rate($sales, $g($a, 'tc_sent'))],
+                                ['Checkouts left without buying', '-', self::n($left)],
+                                ['Came back from your cart-abandon emails', '-', self::n($came_back)],
+                                ['Recovered sales', '-', self::n($rec)],
+                                ['Recovered revenue', '-', $money($rec_value)],
+                                ['Recovery rate (recovered sales / checkouts left)', '-', self::rate($rec, $left)],
+                                ['All ThriveCart orders (from notifications)', self::n($g($m, 'tc_all_orders')), self::n($g($a, 'tc_all_orders'))],
+                                ['Share of all orders sent by Cart Conversion Boost', '-', self::rate($sales, $g($a, 'tc_all_orders'))],
+                                ['Refunds', '-', self::n($g($a, 'tc_refunds')) . ' (' . $money($g($a, 'tc_refund_value')) . ')'],
+                            ];
+                        } else {
+                            $rows = [
+                                ['Visitors to the basket', self::n($g($m, 'cart_visitors')), self::n($g($a, 'cart_visitors'))],
+                                ['Visitors to the checkout', self::n($g($m, 'checkout_visitors')), self::n($g($a, 'checkout_visitors'))],
+                                ['Checkouts opened filled in', '-', self::n($filled)],
+                                ['Sales (paid orders)', self::n($g($m, 'orders')), self::n($sales)],
+                                ['Revenue', $money($g($m, 'order_value')), $money($sales_value)],
+                                ['Share of ' . ($o['supplied_page'] === 'checkout' ? 'checkout' : 'basket') . ' visitors who bought', self::rate($g($m, 'orders'), $g($m, $page_key)), self::rate($sales, $g($a, $page_key))],
+                                ['Checkouts left without buying', '-', self::n($left)],
+                                ['Came back from your cart-abandon emails', '-', self::n($came_back)],
+                                ['Recovered sales', '-', self::n($rec) . ' (' . self::n($g($a, 'recovered_marker')) . ' from your emails, ' . self::n($g($a, 'recovered_session')) . ' came back on their own)'],
+                                ['Recovered revenue', '-', $money($rec_value)],
+                                ['Recovery rate (recovered sales / checkouts left)', '-', self::rate($rec, $left)],
+                            ];
+                        }
+                        foreach ($rows as $r) : ?>
+                            <tr><th scope="row" style="font-weight:400;color:#1d2327"><?php echo esc_html($r[0]); ?></th><td class="ccb-num"><?php echo esc_html($r[1]); ?></td><td class="ccb-num"><?php echo esc_html($r[2]); ?></td></tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+                <?php if ($o['baseline'] === 'supplied' && $o['supplied_visitors'] !== '' && $o['supplied_sales'] !== '') : ?>
+                    <p>Your own figures for the month before: <?php echo esc_html(self::n($o['supplied_visitors'])); ?> <?php echo esc_html($o['supplied_page'] === 'checkout' ? 'checkout' : 'basket'); ?> visitors, <?php echo esc_html(self::n($o['supplied_sales'])); ?> sales = <?php echo esc_html(self::rate($o['supplied_sales'], $o['supplied_visitors'])); ?> (given by you, not measured by the plugin).</p>
+                <?php endif; ?>
+            </details>
+
+            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="margin-top:24px;display:flex;flex-direction:column;gap:20px">
                 <input type="hidden" name="action" value="cpccb_stats_save">
+                <input type="hidden" name="checkout" value="<?php echo esc_attr($kind === 'both' ? $view : ''); ?>">
                 <?php wp_nonce_field('cpccb_stats_save'); ?>
 
-                <h2>Recovered sales: one thing to add to your emails</h2>
-                <p>Add <code>ccb_recover=1</code> to every link in your cart-abandon emails. It tells the plugin that the visitor came back from one of those emails, so their order can be counted as a recovered sale. Add your email tool's name and email merge fields too, so the checkout is pre-filled again on any device:</p>
-                <p><input type="text" readonly class="large-text code" onclick="this.select()" value="<?php echo esc_attr($recover_link . '&tve_name=[first name]&email=[email]'); ?>"></p>
-                <p class="description">Replace [first name] and [email] with your email tool's merge fields. Never use <code>name=</code> in a link; WordPress reserves it.</p>
+                <section class="ccb-panel">
+                    <h2>Sales from your other emails</h2>
+                    <p style="margin:0 0 12px;max-width:760px">Buyers who came back from your newsletter or other emails and bought. Many of them might have bought anyway, so these are not counted as recovered sales.</p>
+                    <?php if ($src) : ?>
+                        <div class="ccb-table-wrap" style="margin-top:6px">
+                            <table class="ccb-table" style="max-width:640px">
+                                <thead><tr><th scope="col">Emails</th><th scope="col" class="ccb-num">Visits</th><th scope="col" class="ccb-num">Sales</th><th scope="col" class="ccb-num">Revenue</th></tr></thead>
+                                <tbody>
+                                <?php foreach ($src as $label => $row) : ?>
+                                    <tr><th scope="row" style="font-weight:400;color:#1d2327"><?php echo esc_html((string) $label); ?></th><td class="ccb-num"><?php echo esc_html(self::n($row['visits'] ?? 0)); ?></td><td class="ccb-num"><?php echo esc_html(self::n($row['sales'] ?? 0)); ?></td><td class="ccb-num"><?php echo esc_html($money($row['revenue'] ?? 0)); ?></td></tr>
+                                <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    <?php else : ?>
+                        <p class="ccb-small">Nothing yet. Make a link for your newsletter or other emails below, and these figures fill in as people buy.</p>
+                    <?php endif; ?>
+                </section>
 
-                <?php if ($woo) : ?>
-                <h2>WooCommerce</h2>
-                <table class="form-table" role="presentation">
-                    <tr><th scope="row">Pop-up on Add to cart buttons</th><td>
-                        <label>Pop-up number <input type="number" min="0" step="1" name="woo_popup" value="<?php echo esc_attr((string) $o['woo_popup']); ?>" style="width:80px"></label>
-                        <p class="description">0 = off. Enter the number of one of your "Buy" Button Pop-ups (the 1 in <code>#ccb-popup-1</code>). A new visitor who clicks a WooCommerce Add to cart button sees that pop-up first, then carries on. A visitor you already know never sees it, and is only added to your cart-abandon list once per visit.<?php echo self::IS_PRO ? '' : ' In the free version this works for the one product in your Products list (save its address with <code>?add-to-cart=</code> and the product number).'; ?></p>
-                    </td></tr>
-                    <tr><th scope="row">Start from an empty cart</th><td>
-                        <label><input type="checkbox" name="empty_cart" value="1" <?php checked(!empty($o['empty_cart'])); ?>> When a Cart Conversion Boost URL goes to a WooCommerce add-to-cart address, empty the cart first</label>
-                        <p class="description">For sales pages that sell one product. Stops a second click from making the quantity 2.</p>
-                    </td></tr>
-                </table>
-                <p class="description">Your checkout is pre-filled by writing the name and email into WooCommerce's own session, which WooCommerce keeps for 2 days. Logged-in customers are never changed, and nor is anything a buyer has already typed, unless a different person signs up on the same device within those 2 days. To send a Buy button straight to the checkout with a product, save an address like <code><?php echo esc_html(function_exists('wc_get_checkout_url') ? wc_get_checkout_url() : home_url('/checkout/')); ?>?add-to-cart=123</code> in your Products list.</p>
+                <?php if ($kind !== 'woo') : ?>
+                <section class="ccb-panel" id="connect">
+                    <div class="ccb-panel-top">
+                        <h2>Connect your ThriveCart sales</h2>
+                        <?php if ($refused) : ?>
+                            <span class="ccb-badge ccb-badge-warn">Secret word missing or wrong</span>
+                        <?php elseif ($connected) : ?>
+                            <span class="ccb-badge ccb-badge-ok">Connected: last order <?php echo esc_html($nice($data['tc_last'])); ?><?php echo ($data['tc_last_mode'] ?? '') === 'test' ? ' (test)' : ''; ?></span>
+                        <?php else : ?>
+                            <span class="ccb-badge">Waiting for your first order</span>
+                        <?php endif; ?>
+                    </div>
+                    <?php if (!$connected) : ?>
+                    <div class="ccb-why">
+                        <div><div class="ccb-k">What it does</div><p>ThriveCart tells your site about each completed order. Cart Conversion Boost then counts the sales, revenue and recovered sales from the buyers it sent to your checkout.</p></div>
+                        <div><div class="ccb-k ccb-k-why">Why it helps you</div><p>ThriveCart checkouts run off your site, so without this the plugin can't see your sales. With it you get the same numbers as a WooCommerce shop.</p></div>
+                    </div>
+                    <?php endif; ?>
+                    <?php if ($connected) : ?>
+                    <p style="margin:12px 0 0">ThriveCart tells this site about each order. Everything is counted automatically.</p>
+                    <?php
+                    $tc_list = isset($data['tc_products']) && is_array($data['tc_products']) ? $data['tc_products'] : [];
+                    $shared = false;
+                    foreach ($tc_list as $row) {
+                        if (!empty($row['other'])) {
+                            $shared = true;
+                        }
+                    }
+                    if ($shared) :
+                        uasort($tc_list, function ($a, $b) {
+                            return strcasecmp((string) ($a['n'] ?? ''), (string) ($b['n'] ?? ''));
+                        }); ?>
+                        <details style="margin-top:10px">
+                            <summary>Your ThriveCart account also sells for another website. Check which products count here</summary>
+                            <input type="hidden" name="tc_products_present" value="1">
+                            <table class="ccb-table" style="max-width:640px;margin-top:8px">
+                                <thead><tr><th scope="col" style="width:90px">Counts here</th><th scope="col">ThriveCart product</th><th scope="col">How we know</th></tr></thead>
+                                <tbody>
+                                <?php foreach ($tc_list as $pid => $row) : ?>
+                                    <tr>
+                                        <td><input type="checkbox" name="tc_products[<?php echo esc_attr((string) $pid); ?>]" value="1" aria-label="<?php echo esc_attr(($row['n'] ?? '') !== '' ? $row['n'] : 'Product ' . $pid); ?> counts here" <?php checked(self::tc_product_counts($row)); ?>></td>
+                                        <td><?php echo esc_html(($row['n'] ?? '') !== '' ? $row['n'] : 'Product ' . $pid); ?></td>
+                                        <td style="color:#50575e"><?php echo !empty($row['own']) ? 'Sold through this site' : (!empty($row['other']) ? 'Sold through another website' : 'Not sold through any Cart Conversion Boost link yet'); ?><?php echo (isset($row['man']) && $row['man'] !== null) ? ' (changed by you)' : ''; ?></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                            <p class="ccb-small" style="margin-top:6px">Orders from another website's links never count here. The ticks only decide which other orders count under "All ThriveCart orders". Change one only if this site sells a product some other way, then click Save changes.</p>
+                        </details>
+                    <?php endif; ?>
+                    <details style="margin-top:10px">
+                        <summary>Set-up steps and secret word</summary>
+                    <?php endif; ?>
+                    <ol class="ccb-steps">
+                        <li><strong>Copy your webhook URL</strong>
+                            <div class="ccb-copyline"><input type="text" readonly id="cpccb-webhook" value="<?php echo esc_attr(self::webhook_url()); ?>" aria-label="Webhook URL" onclick="this.select()"><button type="button" class="ccb-btn-2" data-ccb-copy-from="#cpccb-webhook">Copy</button></div></li>
+                        <li><strong>Add it in ThriveCart</strong>
+                            <p>In ThriveCart, click your profile picture (top right), then Settings, then API &amp; Webhooks. Under "Webhooks &amp; notifications", click View settings, then "+ Add another webhook". Fill it in like this:</p>
+                            <table class="ccb-table" style="max-width:560px;margin-top:8px">
+                                <tr><th scope="row" style="width:190px">Webhook name</th><td><code>Cart Conversion Boost</code> (any name works; only you see it)</td></tr>
+                                <tr><th scope="row">Webhook URL</th><td>The URL you copied in step 1</td></tr>
+                                <tr><th scope="row">Receive results as JSON</th><td>Tick it or leave it: Cart Conversion Boost reads both</td></tr>
+                            </table>
+                            <p>Then click "Save this webhook".</p></li>
+                        <li><label for="cpccb-tc-secret">Paste your ThriveCart secret word</label>
+                            <p>Back on ThriveCart's API &amp; Webhooks page, open "ThriveCart order validation" and copy the secret word shown there. Paste it here, then click Save changes at the bottom of this page. Your site uses it to check that each order really came from your ThriveCart account.</p>
+                            <input type="password" id="cpccb-tc-secret" name="tc_secret" class="ccb-input" autocomplete="off" value="" placeholder="<?php echo $o['tc_secret'] !== '' ? 'Saved (paste a new one to change it)' : ''; ?>">
+                            <?php if ($o['tc_secret'] !== '') : ?>
+                                <p class="ccb-small" style="margin-top:6px"><label><input type="checkbox" name="tc_secret_clear" value="1"> Remove the saved secret word</label></p>
+                            <?php endif; ?></li>
+                        <li><strong>Check it works</strong>
+                            <p>Switch your ThriveCart product to test mode and buy it with a test card. Reload this page a minute later: the label at the top of this box now says "Connected", with the date. Test orders are kept apart from your real figures.</p></li>
+                    </ol>
+                    <?php if ($connected) : ?></details><?php endif; ?>
+                    <p class="ccb-small">Only totals are kept. The buyer's details in each notification are not stored.<?php echo $tests ? ' Test orders received: ' . esc_html(self::n($tests['tc_all_orders'] ?? 0)) . ' (kept apart from your figures).' : ''; ?></p>
+                </section>
                 <?php endif; ?>
 
-                <h2>A true before-and-after picture (optional)</h2>
-                <p>This is optional. It is here to give you a true before-and-after picture: how many of your cart visitors bought before Cart Conversion Boost, and how many buy with it. Pick one way, or skip it.</p>
-                <p><label><input type="radio" name="baseline" value="" <?php checked($o['baseline'], ''); ?>> Skip this</label></p>
-                <p><label><input type="radio" name="baseline" value="measure" <?php checked($o['baseline'], 'measure'); ?>> <strong>a) Measure only for 2 weeks.</strong> The plugin counts your cart visitors and sales for 14 days without pre-filling or showing pop-ups, then switches itself on.</label>
-                <?php if ($o['baseline'] === 'measure' && (int) $o['measure_from']) : ?>
-                    <br><span class="description">Started <?php echo esc_html(wp_date(get_option('date_format'), (int) $o['measure_from'])); ?>, <?php echo $measuring ? 'ends' : 'ended'; ?> <?php echo esc_html(wp_date(get_option('date_format'), (int) $o['measure_until'])); ?>.</span>
-                    <?php if ($measuring) : ?><br><label><input type="checkbox" name="measure_end" value="1"> End measure only now and switch Cart Conversion Boost on</label><?php endif; ?>
-                <?php endif; ?></p>
-                <p><label><input type="radio" name="baseline" value="supplied" <?php checked($o['baseline'], 'supplied'); ?>> <strong>b) Give your own figures for the month before you installed Cart Conversion Boost.</strong></label></p>
-                <table class="form-table" role="presentation" style="margin-left:24px">
-                    <tr><th scope="row">Total unique visitors to your cart</th><td>
-                        <input type="number" min="0" step="1" name="supplied_visitors" value="<?php echo esc_attr($o['supplied_visitors']); ?>">
-                        <p class="description">From Google Analytics, for that month. This must be visitors to your <strong>cart</strong>, not to your whole site. If your Buy buttons skip the cart and go straight to the checkout, give checkout visitors and choose "checkout" below.</p>
-                        <label><input type="radio" name="supplied_page" value="cart" <?php checked($o['supplied_page'], 'cart'); ?>> cart page</label> &nbsp; <label><input type="radio" name="supplied_page" value="checkout" <?php checked($o['supplied_page'], 'checkout'); ?>> checkout page</label>
-                    </td></tr>
-                    <tr><th scope="row">Total number of sales</th><td><input type="number" min="0" step="1" name="supplied_sales" value="<?php echo esc_attr($o['supplied_sales']); ?>"><p class="description">For the same month.</p></td></tr>
-                </table>
+                <section class="ccb-panel" id="links">
+                    <h2>Your email links</h2>
+                    <div class="ccb-why" style="margin-top:12px">
+                        <div><div class="ccb-k">What it does</div><p>Gives you a link to put in your emails. When someone clicks it and buys, Results shows which emails brought them back.</p></div>
+                        <div><div class="ccb-k ccb-k-why">Why it helps you</div><p>You see what your cart-abandon emails earn you, and what your other emails bring in, as separate numbers.</p></div>
+                    </div>
+                    <ol class="ccb-steps">
+                        <li><label for="cpccb-link-product">Product</label>
+                            <select id="cpccb-link-product" class="ccb-input">
+                                <?php foreach ($link_options as $u => $label) : ?>
+                                    <option value="<?php echo esc_attr($u); ?>"><?php echo esc_html($label); ?></option>
+                                <?php endforeach; ?>
+                                <?php if (!$link_options) : ?><option value="<?php echo esc_attr($base); ?>">Add a product on the Settings page first</option><?php endif; ?>
+                            </select></li>
+                        <li><label for="cpccb-email-tool">Your email tool</label>
+                            <select id="cpccb-email-tool" name="email_tool" class="ccb-input">
+                                <option value="" <?php selected($tool, ''); ?>>Choose your email tool...</option>
+                                <?php foreach ($tools as $key => $tt) : ?>
+                                    <option value="<?php echo esc_attr($key); ?>" data-first="<?php echo esc_attr($tt[1]); ?>" data-email="<?php echo esc_attr($tt[2]); ?>" <?php selected($tool, $key); ?>><?php echo esc_html($tt[0]); ?></option>
+                                <?php endforeach; ?>
+                                <option value="other" data-first="[first name]" data-email="[email]">Another tool (not listed)</option>
+                            </select>
+                            <p class="ccb-small" id="cpccb-tool-note"<?php echo $tool ? ' hidden' : ''; ?>>Choose your email tool and the link fills in its merge fields for you. If your tool is not listed, replace [first name] and [email] with its merge fields. Never use name= in a link; WordPress reserves it.</p></li>
+                        <li><strong>Which emails is this link for?</strong>
+                            <fieldset class="ccb-cards" style="margin-top:8px">
+                                <legend class="ccb-sr">Which emails is this link for?</legend>
+                                <label class="ccb-card"><input type="radio" name="cpccb_link_kind" value="recover" checked><span><strong>Cart-abandon emails</strong> (recommended)<small>The emails you send to people who left your checkout without buying</small></span></label>
+                                <label class="ccb-card"><input type="radio" name="cpccb_link_kind" value="newsletter"><span><strong>Newsletter</strong></span></label>
+                                <label class="ccb-card"><input type="radio" name="cpccb_link_kind" value="customers"><span><strong>Past customers</strong></span></label>
+                                <label class="ccb-card"><input type="radio" name="cpccb_link_kind" value="other"><span><strong>Something else</strong></span></label>
+                            </fieldset>
+                            <div id="cpccb-link-custom-wrap" hidden>
+                                <label class="ccb-label" for="cpccb-link-custom">Name for these emails</label>
+                                <input type="text" id="cpccb-link-custom" class="ccb-input" maxlength="20" style="max-width:260px" placeholder="black-friday">
+                                <p class="ccb-small" style="margin-top:6px">Letters and numbers only. This name shows in your Results.</p>
+                            </div></li>
+                        <li><label for="cpccb-email-link">Copy your link</label>
+                            <div class="ccb-copyline"><input type="text" readonly id="cpccb-email-link" data-base="<?php echo esc_attr($link_base); ?>" value="<?php echo esc_attr($link_base . (strpos($link_base, '?') === false ? '?' : '&') . 'ccb_recover=1&tve_name=' . $first . '&email=' . $mail); ?>" onclick="this.select()"><button type="button" class="ccb-btn-2" data-ccb-copy-from="#cpccb-email-link">Copy</button></div></li>
+                        <li><strong>Where it goes</strong><p id="cpccb-link-how">Put this link on every button and link in your cart-abandon emails, and nowhere else. Sales from it count as recovered sales.</p></li>
+                    </ol>
+                    <details>
+                        <summary>Why keep them separate?</summary>
+                        <p>A recovered sale is someone who left your checkout without buying, then came back from a cart-abandon email and bought. If the cart-abandon link also goes in your newsletter, newsletter buyers are counted as recovered, and that number stops telling you what your cart-abandon emails earn.</p>
+                        <p>Every link keeps the name and email merge fields, so the checkout is filled in again on any device.</p>
+                    </details>
+                </section>
 
-                <h2>Share your totals with Cart Conversion Boost (optional)</h2>
-                <p><label><input type="checkbox" name="share" value="1" <?php checked(!empty($o['share'])); ?>> Share my site's totals with Cart Conversion Boost</label></p>
-                <p class="description">Off unless you tick it. Once a week the plugin then sends: your site address, the plugin version, the totals on this page (visitors, sales, recovered sales and recovered revenue, with your currency) and your before figures. It never sends anything about your visitors or customers: no names, no emails, no order details. Untick it at any time to stop.</p>
+                <section class="ccb-panel">
+                    <h2>A true before-and-after picture <span class="ccb-opt">(optional)</span></h2>
+                    <div class="ccb-why" style="margin-top:12px">
+                        <div><div class="ccb-k">What it does</div><p>Compares how many checkout visitors bought before Cart Conversion Boost with how many buy now.</p></div>
+                        <div><div class="ccb-k ccb-k-why">Why it helps you</div><p>You see the difference on your own shop, not someone else's average.</p></div>
+                    </div>
+                    <fieldset class="ccb-cards">
+                        <legend class="ccb-sr">Choose one</legend>
+                        <label class="ccb-card"><input type="radio" name="baseline" value="" <?php checked($o['baseline'], ''); ?>><span><strong>Skip this</strong></span></label>
+                        <label class="ccb-card"><input type="radio" name="baseline" value="measure" <?php checked($o['baseline'], 'measure'); ?>><span><strong>Measure for 2 weeks first</strong><small>Counts for 14 days with nothing filled in and no pop-ups, then switches itself on.</small></span></label>
+                        <label class="ccb-card"><input type="radio" name="baseline" value="supplied" <?php checked($o['baseline'], 'supplied'); ?>><span><strong>Enter last month's figures</strong><small>Checkout visitors and sales, from Google Analytics or <?php echo $kind === 'woo' ? 'WooCommerce' : 'ThriveCart'; ?>'s reports.</small></span></label>
+                    </fieldset>
+                    <?php if ($o['baseline'] === 'measure' && (int) $o['measure_from']) : ?>
+                        <p class="ccb-small">Started <?php echo esc_html($nice($o['measure_from'])); ?>, <?php echo $measuring ? 'ends' : 'ended'; ?> <?php echo esc_html($nice($o['measure_until'])); ?>.</p>
+                        <?php if ($measuring) : ?><p class="ccb-small"><label><input type="checkbox" name="measure_end" value="1"> End measure only now and switch Cart Conversion Boost on</label></p><?php endif; ?>
+                    <?php endif; ?>
+                    <div id="cpccb-supplied" style="margin-top:14px">
+                        <label class="ccb-label" for="cpccb-sup-v">Visitors to your <?php echo $o['supplied_page'] === 'checkout' ? 'checkout' : 'basket'; ?> in the month before you installed Cart Conversion Boost</label>
+                        <input type="number" min="0" step="1" id="cpccb-sup-v" name="supplied_visitors" class="ccb-input" style="max-width:200px" value="<?php echo esc_attr($o['supplied_visitors']); ?>">
+                        <p class="ccb-small" style="margin-top:6px">Unique visitors to that page only, not your whole site. Which page?
+                            <label><input type="radio" name="supplied_page" value="cart" <?php checked($o['supplied_page'], 'cart'); ?>> basket</label>
+                            <label style="margin-left:10px"><input type="radio" name="supplied_page" value="checkout" <?php checked($o['supplied_page'], 'checkout'); ?>> checkout</label></p>
+                        <label class="ccb-label" for="cpccb-sup-s">Sales in the same month</label>
+                        <input type="number" min="0" step="1" id="cpccb-sup-s" name="supplied_sales" class="ccb-input" style="max-width:200px" value="<?php echo esc_attr($o['supplied_sales']); ?>">
+                    </div>
+                    <p class="ccb-small">Later: fill these in for you by connecting Google Analytics.</p>
+                </section>
 
-                <p class="description">If your site uses a page cache, saving this page asks it to clear. If a change does not show for visitors, clear your page cache by hand.</p>
-                <?php submit_button('Save'); ?>
+                <section class="ccb-panel">
+                    <h2>Share your totals with us <span class="ccb-opt">(optional)</span></h2>
+                    <p style="margin:12px 0 0"><label><input type="checkbox" name="share" value="1" <?php checked(!empty($o['share'])); ?>> Send this page's totals to Cart Conversion Boost once a week</label></p>
+                    <p class="ccb-small">Off unless you tick it. Sends your site address, plugin version, the totals on this page and your before figures. Never anything about your visitors or customers, and never the names you give your emails. Untick to stop.</p>
+                </section>
+
+                <div class="ccb-save"><?php submit_button('Save changes', 'primary', 'submit', false); ?>
+                    <span class="ccb-small" style="margin-left:10px">If your site uses a page cache, saving asks it to clear.</span></div>
             </form>
         </div>
         <?php

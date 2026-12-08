@@ -5,7 +5,7 @@
  * Author: Cart Conversion Boost
  * Author URI: https://cartconversionboost.com/about/
  * Plugin URI: https://cartconversionboost.com
- * Version: 0.0.22
+ * Version: 0.0.23
  * WC requires at least: 8.3
  * WC tested up to: 11.3
  * License: GPLv2 or later
@@ -45,6 +45,7 @@ require_once CPCCB_REDIRECTOR_PATH . '/includes/class-cpccb-admin-ui.php';
 require_once CPCCB_REDIRECTOR_PATH . '/includes/class-cpccb-url-handler.php';
 require_once CPCCB_REDIRECTOR_PATH . '/includes/class-cpccb-popups.php';
 require_once CPCCB_REDIRECTOR_PATH . '/includes/class-cpccb-greeting.php';
+require_once CPCCB_REDIRECTOR_PATH . '/includes/class-cpccb-admin-screens.php';
 require_once CPCCB_REDIRECTOR_PATH . '/includes/class-cpccb-woo-stats.php';
 
 
@@ -54,3 +55,4 @@ new CPCCB_URL_Handler();
 new CPCCB_Popups(new CPCCB_Settings());
 new CPCCB_Greeting();
 new CPCCB_Woo_Stats(new CPCCB_Settings());
+CPCCB_Admin_Screens::init();

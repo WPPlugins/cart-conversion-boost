@@ -76,7 +76,8 @@ class CPCCB_Popups
             'step_text' => 'Step 1 of 2',
             'bar_color' => '#5C57F2',
             'headline_on' => true,
-            'headline' => 'Where should we send your download link?',
+            // A WooCommerce shop sells things to post or collect, not downloads.
+            'headline' => class_exists('WooCommerce') ? 'Where should we email your order details?' : 'Where should we send your download link?',
             'subline_on' => false,
             'subline' => '',
             'note_on' => true,
@@ -362,7 +363,7 @@ class CPCCB_Popups
         if (empty($s['popup_enabled']) || !$this->licensed()) {
             return;
         }
-        add_submenu_page('cart-conversion-boost', '"Buy" Button Pop-ups', '"Buy" Button Pop-ups', 'manage_options', self::PAGE, [$this, 'render_admin']);
+        add_submenu_page('cart-conversion-boost', 'Pop-ups', 'Pop-ups', 'manage_options', self::PAGE, [$this, 'render_admin']);
     }
 
     public function admin_assets($hook): void
@@ -386,7 +387,7 @@ class CPCCB_Popups
         }
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- chooses which admin screen to show; nothing is saved.
         $edit = isset($_GET['edit']) ? sanitize_text_field(wp_unslash($_GET['edit'])) : '';
-        echo '<div class="wrap">';
+        echo '<div class="wrap ccb-admin">';
         if ($edit !== '') {
             $this->render_edit($edit === 'new' ? 0 : (int) $edit);
         } else {
@@ -416,64 +417,88 @@ class CPCCB_Popups
         $usable = $this->usable();
         $products = $this->products();
         $can_add = self::IS_PRO || count($all) < 1;
+        $woo_popup = (class_exists('CPCCB_Woo_Stats') && CPCCB_Woo_Stats::woo_active()) ? (int) CPCCB_Woo_Stats::opts()['woo_popup'] : 0;
+        $new = $this->admin_url_for(['edit' => 'new']);
         ?>
-        <h1 class="wp-heading-inline">"Buy" Button Pop-ups</h1>
-        <?php if ($can_add): ?>
-            <a href="<?php echo esc_url($this->admin_url_for(['edit' => 'new'])); ?>" class="page-title-action">Add pop-up</a>
-        <?php endif; ?>
+        <header class="ccb-head">
+            <div class="ccb-head-text">
+                <h1>Pop-ups</h1>
+                <p class="ccb-intro">A pop-up holds your email tool's form. Link a Buy button to it and visitors sign up before they reach your checkout, which then opens already filled in. Visitors you already know skip it (silent opt-in).</p>
+            </div>
+            <?php if ($can_add && $all) : ?>
+                <a class="ccb-btn" href="<?php echo esc_url($new); ?>">Add a pop-up</a>
+            <?php endif; ?>
+        </header>
         <hr class="wp-header-end">
         <?php $this->notice(); ?>
-        <div style="margin:14px 0;padding:12px 15px;background:#f0f6fc;border-left:4px solid #0073aa;max-width:820px;font-size:13.5px;line-height:1.6;">
-            <b>What this is:</b> a click-to-open pop-up for your Buy button that holds your email tool's opt-in form (Flodesk, MailerLite, Mailchimp, Brevo, a form plugin and others). Visitors fill it in and go straight to your pre-filled checkout. Visitors you already know can skip it (Silent opt-in).<br>
-            <b>Use it on any Buy button:</b> link the button to its <code>#ccb-popup-1</code> address (copy it below), or use the shortcode <code>[ccb_buy_button popup="1" text="Buy Now"]</code>.<br>
-            Thrive, Elementor Pro and Kit modal pop-ups don't need this: Cart Conversion Boost already works with them.
-        </div>
-        <?php if (!$products): ?>
-            <div class="notice notice-warning inline"><p>Add a product on the <a href="<?php echo esc_url(admin_url('admin.php?page=cart-conversion-boost')); ?>">main settings page</a> first: a pop-up sends buyers to its Cart Conversion Boost URL.</p></div>
+        <?php if (!$products) : ?>
+            <div class="notice notice-warning inline" style="margin-top:16px"><p>Add a product to your checkout links on the <a href="<?php echo esc_url(admin_url('admin.php?page=cart-conversion-boost#links')); ?>">Settings page</a> first: a pop-up sends buyers to its CCB URL.</p></div>
         <?php endif; ?>
-        <table class="widefat striped" style="max-width:1000px;margin-top:12px;">
-            <thead><tr><th>Name</th><th>Leads to</th><th>Buy-button link</th><th>Shortcode</th><th></th></tr></thead>
-            <tbody>
-            <?php if (!$all): ?>
-                <tr><td colspan="5">No pop-ups yet. <a href="<?php echo esc_url($this->admin_url_for(['edit' => 'new'])); ?>">Add your first pop-up</a>.</td></tr>
-            <?php endif; ?>
-            <?php foreach ($all as $id => $p):
-                $pid = (int) $p['product_id'];
-                $pname = isset($products[$pid]) ? $products[$pid]['name'] : (($products) ? reset($products)['name'] : '-');
-                $off = !isset($usable[$id]); ?>
-                <tr<?php echo $off ? ' style="opacity:.6"' : ''; ?>>
-                    <td><strong><a href="<?php echo esc_url($this->admin_url_for(['edit' => $id])); ?>"><?php echo esc_html($p['name'] !== '' ? $p['name'] : 'Pop-up ' . $id); ?></a></strong>
-                        <?php if ($off): ?><br><em>Saved by Pro: still opens from its Buy buttons, without pre-fill or silent opt-in</em><?php endif; ?></td>
-                    <td><?php echo esc_html($pname); ?></td>
-                    <td><input type="text" readonly value="#ccb-popup-<?php echo (int) $id; ?>" style="width:130px" onclick="this.select()">
-                        <button type="button" class="button cpccb-copy" data-copy="#ccb-popup-<?php echo (int) $id; ?>">Copy</button></td>
-                    <td><code>[ccb_buy_button popup="<?php echo (int) $id; ?>"]</code></td>
-                    <td style="white-space:nowrap">
-                        <a class="button" href="<?php echo esc_url($this->admin_url_for(['edit' => $id])); ?>">Edit</a>
-                        <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline" onsubmit="return confirm('Delete this pop-up? Buy buttons linked to it will stop opening it.');">
+        <div class="ccb-layout">
+            <div class="ccb-cards-list">
+                <?php if (!$all) : ?>
+                    <section class="ccb-panel">
+                        <h2>No pop-ups yet</h2>
+                        <p style="margin:6px 0 0">You'll need the embed code of a form from your email tool, and a product in your checkout links on the Settings page.</p>
+                        <p style="margin:16px 0 0"><a class="ccb-btn" href="<?php echo esc_url($new); ?>">Add your first pop-up</a></p>
+                    </section>
+                <?php endif; ?>
+                <?php foreach ($all as $id => $p) :
+                    $pid = (int) $p['product_id'];
+                    $prod = isset($products[$pid]) ? $products[$pid] : ($products ? reset($products) : null);
+                    $prod_id = $prod ? (int) $prod['id'] : 0;
+                    $off = !isset($usable[$id]);
+                    $link = '#ccb-popup-' . (int) $id;
+                    $code = '[ccb_buy_button popup="' . (int) $id . '" text="Buy Now"]'; ?>
+                    <article class="ccb-panel ccb-pop-card<?php echo $off ? ' is-off' : ''; ?>">
+                        <div class="ccb-pop-card-top">
+                            <div>
+                                <h2><?php echo esc_html($p['name'] !== '' ? $p['name'] : 'Pop-up ' . $id); ?></h2>
+                                <p>Leads to: <?php echo $prod ? esc_html($prod['name'] . ' (' . preg_replace('#^https?://#', '', home_url('/cpccb/' . $prod_id)) . ')') : 'no product yet'; ?></p>
+                                <?php if ($off) : ?><p><em>Saved by Pro: still opens from its Buy buttons, without filling in or silent opt-in.</em></p><?php endif; ?>
+                            </div>
+                            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+                                <?php if ($woo_popup === (int) $id) : ?><span class="ccb-badge ccb-badge-info">Shown on Add to basket</span><?php endif; ?>
+                                <a class="ccb-btn" href="<?php echo esc_url($this->admin_url_for(['edit' => $id])); ?>">Edit<span class="ccb-sr"> <?php echo esc_html($p['name']); ?></span></a>
+                            </div>
+                        </div>
+                        <div class="ccb-pop-use">
+                            <div class="ccb-k">Put it on a Buy button (use either)</div>
+                            <div class="ccb-pop-use-row">
+                                <code><?php echo esc_html($link); ?></code><button type="button" class="ccb-btn-2" data-ccb-copy="<?php echo esc_attr($link); ?>">Copy link</button>
+                                <code><?php echo esc_html($code); ?></code><button type="button" class="ccb-btn-2" data-ccb-copy="<?php echo esc_attr($code); ?>">Copy shortcode</button>
+                            </div>
+                        </div>
+                        <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="margin-top:10px" onsubmit="return confirm('Delete this pop-up? Buy buttons linked to it will stop opening it.');">
                             <?php wp_nonce_field('cpccb_popup_delete_' . $id); ?>
                             <input type="hidden" name="action" value="cpccb_popup_delete">
                             <input type="hidden" name="id" value="<?php echo (int) $id; ?>">
-                            <button class="button button-link-delete">Delete</button>
+                            <button class="ccb-link-del" style="padding-left:0">Delete pop-up</button>
                         </form>
-                    </td>
-                </tr>
-            <?php endforeach; ?>
-            </tbody>
-        </table>
-        <?php if (!$can_add): ?>
-            <p class="description">The free version has one pop-up. <a href="<?php echo esc_url(CPCCB_Admin_UI::upgrade_url()); ?>" target="_blank">Cart Conversion Boost Pro</a> has unlimited pop-ups, one or more for each product.</p>
-        <?php endif; ?>
-        <script>
-            document.querySelectorAll('.cpccb-copy').forEach(function (b) {
-                b.addEventListener('click', function () {
-                    var t = b.getAttribute('data-copy');
-                    if (navigator.clipboard) navigator.clipboard.writeText(t);
-                    b.textContent = 'Copied';
-                    setTimeout(function () { b.textContent = 'Copy'; }, 1500);
-                });
-            });
-        </script>
+                    </article>
+                <?php endforeach; ?>
+                <?php if (!$can_add) : ?>
+                    <p class="ccb-small" style="margin:0">The free version has one pop-up. <a href="<?php echo esc_url(CPCCB_Admin_Screens::upgrade_url()); ?>" target="_blank" rel="noopener">Cart Conversion Boost Pro</a> has unlimited pop-ups, one or more for each product.</p>
+                <?php endif; ?>
+            </div>
+            <aside class="ccb-aside">
+                <div class="ccb-panel">
+                    <h2>Who needs these?</h2>
+                    <p>Sellers whose form comes from Flodesk, MailerLite, Mailchimp, Brevo, a form plugin and others.</p>
+                    <p>Using Thrive, Elementor Pro or Kit? Their own pop-ups already work with Cart Conversion Boost, so you don't need one here.</p>
+                </div>
+                <?php if (class_exists('WooCommerce')) : ?>
+                <div class="ccb-panel">
+                    <h2>Selling with WooCommerce?</h2>
+                    <p>Choose a pop-up for your Add to basket buttons under <a href="<?php echo esc_url(admin_url('admin.php?page=cart-conversion-boost#woo')); ?>">Settings, WooCommerce</a>. No link needed.</p>
+                </div>
+                <?php endif; ?>
+                <div class="ccb-panel">
+                    <h2>Button style</h2>
+                    <p>The shortcode makes a button in Cart Conversion Boost's style. Add style="plain" to use your theme's button style, or class="..." for your own.</p>
+                </div>
+            </aside>
+        </div>
         <?php
     }
 
@@ -481,101 +506,144 @@ class CPCCB_Popups
     {
         $all = $this->all();
         if ($id === 0 && !self::IS_PRO && count($all) >= 1) {
-            echo '<h1>"Buy" Button Pop-ups</h1><div class="notice notice-warning"><p>The free version has one pop-up. <a href="' . esc_url(CPCCB_Admin_UI::upgrade_url()) . '" target="_blank">Cart Conversion Boost Pro</a> has unlimited pop-ups.</p></div>';
+            echo '<h1>Pop-ups</h1><div class="notice notice-warning"><p>The free version has one pop-up. <a href="' . esc_url(CPCCB_Admin_Screens::upgrade_url()) . '" target="_blank" rel="noopener">Cart Conversion Boost Pro</a> has unlimited pop-ups.</p></div>';
             return;
         }
         $p = ($id && isset($all[$id])) ? $all[$id] : self::defaults();
         $products = $this->products();
         $preview = $id ? add_query_arg(['ccb_popup_preview' => $id, '_wpnonce' => wp_create_nonce('cpccb_popup_preview_' . $id)], home_url('/')) : '';
         $field = function ($k) { return 'popup[' . $k . ']'; };
+        $woo = class_exists('WooCommerce');
         ?>
-        <h1><?php echo $id ? 'Edit pop-up' : 'Add pop-up'; ?></h1>
-        <p><a href="<?php echo esc_url($this->admin_url_for()); ?>">&larr; All pop-ups</a></p>
+        <p style="margin:0 0 6px"><a href="<?php echo esc_url($this->admin_url_for()); ?>">&larr; All pop-ups</a></p>
+        <h1><?php echo $id ? 'Edit pop-up' : 'Add a pop-up'; ?></h1>
+        <p class="ccb-intro">A pop-up holds your email tool's form. When someone clicks your Buy button, they sign up here first, then go to a checkout that is already filled in.</p>
+        <hr class="wp-header-end">
         <?php $this->notice(); ?>
         <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" id="cpccb-popup-form">
             <?php wp_nonce_field('cpccb_popup_save'); ?>
             <input type="hidden" name="action" value="cpccb_popup_save">
             <input type="hidden" name="id" value="<?php echo (int) $id; ?>">
-            <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
-                <div style="flex:1 1 520px;max-width:680px">
-                    <table class="form-table" role="presentation"><tbody>
-                    <tr><th scope="row"><label for="ccb-name">Name</label></th>
-                        <td><input type="text" id="ccb-name" class="regular-text" name="<?php echo esc_attr($field('name')); ?>" value="<?php echo esc_attr($p['name']); ?>" placeholder="Course pop-up">
-                            <p class="description">Only you see this.</p></td></tr>
-                    <tr><th scope="row"><label for="ccb-code">Your opt-in form</label></th>
-                        <td><textarea id="ccb-code" name="<?php echo esc_attr($field('code')); ?>" rows="9" class="large-text code" placeholder="Paste your email tool's embed code here (both parts, if it gives you a header snippet and a form code), or a form plugin's shortcode."><?php echo esc_textarea($p['code']); ?></textarea>
-                            <div id="ccb-code-warn" class="notice notice-warning inline" style="display:none;margin:8px 0 0"><p></p></div>
-                            <p class="description">Works with any form that sits on your page: Flodesk, MailerLite, Mailchimp, Brevo ("HTML" option), Kit, ActiveCampaign, AWeber, GetResponse, EmailOctopus, Contact Form 7, WPForms, Fluent Forms, Gravity Forms and others. A form shown inside an iframe can be shown, but not pre-filled.</p></td></tr>
-                    <tr><th scope="row">Load this form with the page</th>
-                        <td><label><input type="checkbox" name="<?php echo esc_attr($field('load_with_page')); ?>" value="1" <?php checked(!empty($p['load_with_page'])); ?>> Load the form's code as the page loads</label>
-                            <p class="description">Off: the form's code loads just after the page, so it never slows the page down. Turn this on only if the form doesn't appear in the pop-up.</p></td></tr>
-                    <tr><th scope="row"><label for="ccb-product">Leads to</label></th>
-                        <td><?php if ($products): ?>
-                                <select id="ccb-product" name="<?php echo esc_attr($field('product_id')); ?>">
-                                    <?php foreach ($products as $pid => $prod): ?>
-                                        <option value="<?php echo (int) $pid; ?>" <?php selected((int) $p['product_id'], (int) $pid); ?>><?php echo esc_html($prod['name'] . '  (' . home_url('/cpccb/' . $pid) . ')'); ?></option>
-                                    <?php endforeach; ?>
-                                </select>
-                                <p class="description">After they sign up, Cart Conversion Boost sends the buyer to this product's Cart Conversion Boost URL, pre-filled. You don't need to set a redirect in your email tool (except BirdSend: set its Post-Submit redirect to this Cart Conversion Boost URL, so BirdSend can show its captcha if it asks for one). AWeber forms are sent as normal too, so AWeber can show its captcha if it asks for one; Cart Conversion Boost sets their redirect for you. GetResponse forms work as they come too: paste in both parts of GetResponse's code (the Web Connect snippet and the form code).</p>
-                            <?php else: ?>
-                                <p>Add a product on the <a href="<?php echo esc_url(admin_url('admin.php?page=cart-conversion-boost')); ?>">main settings page</a> first.</p>
-                            <?php endif; ?></td></tr>
-                    <?php if ($id): ?>
-                    <tr><th scope="row">Buy-button link</th>
-                        <td><input type="text" readonly value="#ccb-popup-<?php echo (int) $id; ?>" onclick="this.select()" style="width:140px">
-                            <p class="description">Use this as the link of any Buy button, in any page builder. Or use the shortcode <code>[ccb_buy_button popup="<?php echo (int) $id; ?>" text="Buy Now"]</code> (add <code>style="plain"</code> to use your theme's button style, or <code>class="..."</code> for your own).</p></td></tr>
-                    <?php endif; ?>
-                    <tr><th scope="row" colspan="2"><h2 style="margin:10px 0 0">The look</h2></th></tr>
-                    <tr><th scope="row">Ready-made look</th>
-                        <td><select name="<?php echo esc_attr($field('look')); ?>" id="ccb-look">
-                                <option value="order" <?php selected($p['look'], 'order'); ?>>Order step (step cue, progress bar, headline)</option>
-                                <option value="simple" <?php selected($p['look'], 'simple'); ?>>Simple (headline and form)</option>
-                                <option value="form" <?php selected($p['look'], 'form'); ?>>Form only</option>
+            <div class="ccb-edit">
+                <div class="ccb-edit-main">
+                    <div>
+                        <label class="ccb-label" for="ccb-name" style="margin-top:0">Pop-up name <span class="ccb-opt">(only you see this)</span></label>
+                        <input type="text" id="ccb-name" class="ccb-input" name="<?php echo esc_attr($field('name')); ?>" value="<?php echo esc_attr($p['name']); ?>" placeholder="Course pop-up">
+                    </div>
+
+                    <section class="ccb-panel">
+                        <h2><span class="ccb-num-badge" aria-hidden="true">1</span>Your form</h2>
+                        <p style="margin:0">Paste the embed code from your email tool: Flodesk, MailerLite, Mailchimp, Brevo ("HTML" option), Kit, ActiveCampaign, AWeber, GetResponse, EmailOctopus, a form plugin's shortcode and others. If your tool gives you a header snippet and a form code, paste both.</p>
+                        <textarea id="ccb-code" aria-label="Form embed code" name="<?php echo esc_attr($field('code')); ?>" rows="8" class="ccb-input" style="margin-top:10px"><?php echo esc_textarea($p['code']); ?></textarea>
+                        <div id="ccb-code-warn" class="notice notice-warning inline" style="display:none;margin:8px 0 0"><p></p></div>
+                        <div class="ccb-note-box">
+                            <div class="ccb-k" style="color:#614a00">Before you paste: two things to set in your email tool</div>
+                            <p><strong>Add a name field</strong> (first name is enough). Many email tools start a new form with an email box only. Without a name, the name boxes at the checkout stay empty and your emails can't greet the buyer by name.</p>
+                            <p><strong>Switch off any captcha</strong> ("I'm not a robot" box). It adds an extra step for buyers, and visitors you already know have to see the pop-up instead of going straight to the checkout.</p>
+                        </div>
+                        <p class="ccb-small">A form shown inside an iframe can be shown, but not filled in.</p>
+                        <details>
+                            <summary>The form doesn't appear in the pop-up?</summary>
+                            <p><label><input type="checkbox" name="<?php echo esc_attr($field('load_with_page')); ?>" value="1" <?php checked(!empty($p['load_with_page'])); ?>> Load the form's code as the page loads</label></p>
+                            <p class="ccb-small" style="margin-top:4px">Off keeps your page fast: the form loads just after the page. Turn this on only if the form doesn't appear.</p>
+                        </details>
+                    </section>
+
+                    <section class="ccb-panel">
+                        <h2><span class="ccb-num-badge" aria-hidden="true">2</span>Where it leads</h2>
+                        <p style="margin:0">After they sign up, the buyer goes to this product's checkout, filled in. No redirect to set in your email tool.</p>
+                        <?php if ($products) : ?>
+                            <label class="ccb-label" for="ccb-product">Product</label>
+                            <select id="ccb-product" class="ccb-input" name="<?php echo esc_attr($field('product_id')); ?>">
+                                <?php foreach ($products as $pid => $prod) : ?>
+                                    <option value="<?php echo (int) $pid; ?>" <?php selected((int) $p['product_id'], (int) $pid); ?>><?php echo esc_html($prod['name'] . ' (' . preg_replace('#^https?://#', '', home_url('/cpccb/' . $pid)) . ')'); ?></option>
+                                <?php endforeach; ?>
                             </select>
-                            <p class="description">Choosing a look sets the switches below. You can change any of them afterwards.</p></td></tr>
-                    <tr><th scope="row">Step cue and progress bar</th>
-                        <td><label><input type="checkbox" data-ccb-live="step_on" name="<?php echo esc_attr($field('step_on')); ?>" value="1" <?php checked(!empty($p['step_on'])); ?>> Show</label>
-                            <input type="text" data-ccb-live="step_text" name="<?php echo esc_attr($field('step_text')); ?>" value="<?php echo esc_attr($p['step_text']); ?>" style="width:160px">
-                            <input type="text" class="ccb-color" data-ccb-live="bar_color" name="<?php echo esc_attr($field('bar_color')); ?>" value="<?php echo esc_attr($p['bar_color']); ?>"></td></tr>
-                    <tr><th scope="row">Headline</th>
-                        <td><label><input type="checkbox" data-ccb-live="headline_on" name="<?php echo esc_attr($field('headline_on')); ?>" value="1" <?php checked(!empty($p['headline_on'])); ?>> Show</label><br>
-                            <input type="text" class="large-text" data-ccb-live="headline" name="<?php echo esc_attr($field('headline')); ?>" value="<?php echo esc_attr($p['headline']); ?>">
-                            <p class="description">Make it feel like the start of the order, for example "Where should we send your invoice?"</p></td></tr>
-                    <tr><th scope="row">Line under the headline</th>
-                        <td><label><input type="checkbox" data-ccb-live="subline_on" name="<?php echo esc_attr($field('subline_on')); ?>" value="1" <?php checked(!empty($p['subline_on'])); ?>> Show</label><br>
-                            <input type="text" class="large-text" data-ccb-live="subline" name="<?php echo esc_attr($field('subline')); ?>" value="<?php echo esc_attr($p['subline']); ?>"></td></tr>
-                    <tr><th scope="row">Line under the form</th>
-                        <td><label><input type="checkbox" data-ccb-live="note_on" name="<?php echo esc_attr($field('note_on')); ?>" value="1" <?php checked(!empty($p['note_on'])); ?>> Show</label><br>
-                            <input type="text" class="large-text" data-ccb-live="note" name="<?php echo esc_attr($field('note')); ?>" value="<?php echo esc_attr($p['note']); ?>"></td></tr>
-                    <tr><th scope="row">Width</th>
-                        <td><input type="number" min="300" max="900" step="10" data-ccb-live="width" name="<?php echo esc_attr($field('width')); ?>" value="<?php echo (int) $p['width']; ?>" style="width:90px"> px <span class="description">(full width on phones)</span></td></tr>
-                    <tr><th scope="row">Background</th>
-                        <td><input type="text" class="ccb-color" data-ccb-live="bg" name="<?php echo esc_attr($field('bg')); ?>" value="<?php echo esc_attr($p['bg']); ?>"></td></tr>
-                    <tr><th scope="row">Corners</th>
-                        <td><input type="number" min="0" max="40" data-ccb-live="radius" name="<?php echo esc_attr($field('radius')); ?>" value="<?php echo (int) $p['radius']; ?>" style="width:90px"> px</td></tr>
-                    <tr><th scope="row">Page behind</th>
-                        <td><input type="range" min="0" max="90" data-ccb-live="dim" name="<?php echo esc_attr($field('dim')); ?>" value="<?php echo (int) $p['dim']; ?>"> <span id="ccb-dim-val"><?php echo (int) $p['dim']; ?></span>% darker</td></tr>
-                    <tr><th scope="row">Close button</th>
-                        <td><label><input type="checkbox" data-ccb-live="close_on" name="<?php echo esc_attr($field('close_on')); ?>" value="1" <?php checked(!empty($p['close_on'])); ?>> Show</label>
-                            <select data-ccb-live="close_style" name="<?php echo esc_attr($field('close_style')); ?>">
-                                <option value="dark" <?php selected($p['close_style'], 'dark'); ?>>Dark</option>
-                                <option value="light" <?php selected($p['close_style'], 'light'); ?>>Light</option>
-                            </select></td></tr>
-                    <tr><th scope="row">Extra CSS class</th>
-                        <td><input type="text" name="<?php echo esc_attr($field('css_class')); ?>" value="<?php echo esc_attr($p['css_class']); ?>" class="regular-text">
-                            <p class="description">Optional, for your own CSS.</p></td></tr>
-                    </tbody></table>
-                    <?php submit_button($id ? 'Save pop-up' : 'Save and preview'); ?>
+                        <?php else : ?>
+                            <p class="ccb-small">Add a product to your checkout links on the <a href="<?php echo esc_url(admin_url('admin.php?page=cart-conversion-boost#links')); ?>">Settings page</a> first.</p>
+                        <?php endif; ?>
+                        <details>
+                            <summary>Using BirdSend, AWeber or GetResponse?</summary>
+                            <p>BirdSend: set its Post-Submit redirect to this product's CCB URL, so BirdSend can show its captcha if it asks for one. AWeber forms are sent as normal too, so AWeber can show its captcha if it asks for one; Cart Conversion Boost sets their redirect for you. GetResponse forms work as they come: paste in both parts of GetResponse's code (the Web Connect snippet and the form code).</p>
+                        </details>
+                    </section>
+
+                    <section class="ccb-panel">
+                        <h2><span class="ccb-num-badge" aria-hidden="true">3</span>Put it on your Buy button</h2>
+                        <?php if ($id) :
+                            $link = '#ccb-popup-' . (int) $id;
+                            $code = '[ccb_buy_button popup="' . (int) $id . '" text="Buy Now"]'; ?>
+                            <p style="margin:0">Use this as the link of any Buy button, in any page builder.<?php echo $woo ? ' On a WooCommerce shop, choose it under Settings, WooCommerce instead.' : ''; ?></p>
+                            <div class="ccb-pop-use-row" style="margin-top:12px">
+                                <code><?php echo esc_html($link); ?></code><button type="button" class="ccb-btn-2" data-ccb-copy="<?php echo esc_attr($link); ?>">Copy link</button>
+                                <code><?php echo esc_html($code); ?></code><button type="button" class="ccb-btn-2" data-ccb-copy="<?php echo esc_attr($code); ?>">Copy shortcode</button>
+                            </div>
+                            <p class="ccb-small">Add style="plain" to the shortcode to use your theme's button style, or class="..." for your own.</p>
+                        <?php else : ?>
+                            <p style="margin:0">Save the pop-up and its link and shortcode appear here.</p>
+                        <?php endif; ?>
+                    </section>
+
+                    <section class="ccb-panel">
+                        <h2>How it looks</h2>
+                        <p style="margin:0">Start from a ready-made look, then change any part. The preview updates as you go.</p>
+                        <fieldset class="ccb-cards">
+                            <legend class="ccb-sr">Ready-made look</legend>
+                            <label class="ccb-card"><input type="radio" name="<?php echo esc_attr($field('look')); ?>" value="order" class="ccb-look" <?php checked($p['look'], 'order'); ?>><span><strong>Order step</strong><small>Step cue, progress bar, headline</small></span></label>
+                            <label class="ccb-card"><input type="radio" name="<?php echo esc_attr($field('look')); ?>" value="simple" class="ccb-look" <?php checked($p['look'], 'simple'); ?>><span><strong>Simple</strong><small>Headline and form</small></span></label>
+                            <label class="ccb-card"><input type="radio" name="<?php echo esc_attr($field('look')); ?>" value="form" class="ccb-look" <?php checked($p['look'], 'form'); ?>><span><strong>Form only</strong></span></label>
+                        </fieldset>
+                        <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-top:16px">
+                            <label class="ccb-label" for="ccb-headline" style="margin:0">Headline</label>
+                            <label class="ccb-small" style="margin:0"><input type="checkbox" data-ccb-live="headline_on" name="<?php echo esc_attr($field('headline_on')); ?>" value="1" <?php checked(!empty($p['headline_on'])); ?>> Show</label>
+                        </div>
+                        <input type="text" id="ccb-headline" class="ccb-input" style="max-width:none" data-ccb-live="headline" name="<?php echo esc_attr($field('headline')); ?>" value="<?php echo esc_attr($p['headline']); ?>">
+                        <p class="ccb-small" style="margin-top:6px">Make it feel like the first step of the order, not a newsletter sign-up.</p>
+                        <details class="ccb-more">
+                            <summary>More: lines of text, colours, size, corners, close button</summary>
+                            <table class="form-table" role="presentation"><tbody>
+                            <tr><th scope="row">Step cue and progress bar</th>
+                                <td><label><input type="checkbox" data-ccb-live="step_on" name="<?php echo esc_attr($field('step_on')); ?>" value="1" <?php checked(!empty($p['step_on'])); ?>> Show</label>
+                                    <input type="text" aria-label="Step cue text" data-ccb-live="step_text" name="<?php echo esc_attr($field('step_text')); ?>" value="<?php echo esc_attr($p['step_text']); ?>" style="width:160px">
+                                    <input type="text" aria-label="Progress bar colour" class="ccb-color" data-ccb-live="bar_color" name="<?php echo esc_attr($field('bar_color')); ?>" value="<?php echo esc_attr($p['bar_color']); ?>"></td></tr>
+                            <tr><th scope="row">Line under the headline</th>
+                                <td><label><input type="checkbox" data-ccb-live="subline_on" name="<?php echo esc_attr($field('subline_on')); ?>" value="1" <?php checked(!empty($p['subline_on'])); ?>> Show</label><br>
+                                    <input type="text" aria-label="Line under the headline" class="large-text" data-ccb-live="subline" name="<?php echo esc_attr($field('subline')); ?>" value="<?php echo esc_attr($p['subline']); ?>"></td></tr>
+                            <tr><th scope="row">Line under the form</th>
+                                <td><label><input type="checkbox" data-ccb-live="note_on" name="<?php echo esc_attr($field('note_on')); ?>" value="1" <?php checked(!empty($p['note_on'])); ?>> Show</label><br>
+                                    <input type="text" aria-label="Line under the form" class="large-text" data-ccb-live="note" name="<?php echo esc_attr($field('note')); ?>" value="<?php echo esc_attr($p['note']); ?>"></td></tr>
+                            <tr><th scope="row"><label for="ccb-width">Width</label></th>
+                                <td><input type="number" id="ccb-width" min="300" max="900" step="10" data-ccb-live="width" name="<?php echo esc_attr($field('width')); ?>" value="<?php echo (int) $p['width']; ?>" style="width:90px"> px <span class="description">(full width on phones)</span></td></tr>
+                            <tr><th scope="row">Background</th>
+                                <td><input type="text" aria-label="Background colour" class="ccb-color" data-ccb-live="bg" name="<?php echo esc_attr($field('bg')); ?>" value="<?php echo esc_attr($p['bg']); ?>"></td></tr>
+                            <tr><th scope="row"><label for="ccb-radius">Corners</label></th>
+                                <td><input type="number" id="ccb-radius" min="0" max="40" data-ccb-live="radius" name="<?php echo esc_attr($field('radius')); ?>" value="<?php echo (int) $p['radius']; ?>" style="width:90px"> px</td></tr>
+                            <tr><th scope="row"><label for="ccb-dim">Page behind</label></th>
+                                <td><input type="range" id="ccb-dim" min="0" max="90" data-ccb-live="dim" name="<?php echo esc_attr($field('dim')); ?>" value="<?php echo (int) $p['dim']; ?>"> <span id="ccb-dim-val"><?php echo (int) $p['dim']; ?></span>% darker</td></tr>
+                            <tr><th scope="row">Close button</th>
+                                <td><label><input type="checkbox" data-ccb-live="close_on" name="<?php echo esc_attr($field('close_on')); ?>" value="1" <?php checked(!empty($p['close_on'])); ?>> Show</label>
+                                    <select aria-label="Close button colour" data-ccb-live="close_style" name="<?php echo esc_attr($field('close_style')); ?>">
+                                        <option value="dark" <?php selected($p['close_style'], 'dark'); ?>>Dark</option>
+                                        <option value="light" <?php selected($p['close_style'], 'light'); ?>>Light</option>
+                                    </select></td></tr>
+                            <tr><th scope="row"><label for="ccb-class">Extra CSS class</label></th>
+                                <td><input type="text" id="ccb-class" name="<?php echo esc_attr($field('css_class')); ?>" value="<?php echo esc_attr($p['css_class']); ?>" class="regular-text">
+                                    <p class="description">Optional, for your own CSS.</p></td></tr>
+                            </tbody></table>
+                        </details>
+                    </section>
+
+                    <div class="ccb-save"><?php submit_button($id ? 'Save pop-up' : 'Save and preview', 'primary', 'submit', false); ?></div>
                 </div>
-                <div style="flex:1 1 420px;min-width:320px;position:sticky;top:40px">
-                    <h2 style="margin-top:0">Preview</h2>
-                    <?php if ($preview): ?>
-                        <iframe id="ccb-preview" src="<?php echo esc_url($preview); ?>" style="width:100%;height:640px;border:1px solid #ccd0d4;border-radius:8px;background:#fff"></iframe>
-                        <p class="description">The look updates as you change it. Save to see changes to the form code.</p>
-                    <?php else: ?>
-                        <p class="description">Save the pop-up to see a preview with your form inside.</p>
+                <aside class="ccb-edit-side" aria-label="Preview">
+                    <div class="ccb-k" style="margin-bottom:6px">Preview</div>
+                    <?php if ($preview) : ?>
+                        <iframe id="ccb-preview" title="Pop-up preview" src="<?php echo esc_url($preview); ?>"></iframe>
+                        <p class="ccb-small">The look updates as you change it. Save to see changes to the form code.</p>
+                    <?php else : ?>
+                        <div class="ccb-panel"><p style="margin:0">Save the pop-up to see a preview with your form inside.</p></div>
                     <?php endif; ?>
-                </div>
+                </aside>
             </div>
         </form>
         <script>
@@ -591,6 +659,8 @@ class CPCCB_Popups
             }
             function val(el) { return el.type === 'checkbox' ? el.checked : el.value; }
             function live() {
+                var dv = document.getElementById('ccb-dim-val'), dim = document.querySelector('[data-ccb-live="dim"]');
+                if (dv && dim) dv.textContent = dim.value;
                 var d = frameDoc();
                 var pop = d && d.querySelector('.ccb-pop');
                 if (!pop) return;
@@ -610,19 +680,18 @@ class CPCCB_Popups
                 t('.ccb-pop__step', 'step_text'); t('.ccb-pop__headline', 'headline'); t('.ccb-pop__sub', 'subline'); t('.ccb-pop__note', 'note');
                 var c = pop.querySelector('.ccb-pop__close');
                 if (c) c.className = 'ccb-pop__close ccb-pop__close--' + (get('close_style') === 'light' ? 'light' : 'dark');
-                var dv = document.getElementById('ccb-dim-val'); if (dv) dv.textContent = get('dim');
             }
             function warn() {
                 var code = $('#ccb-code').val() || '', box = $('#ccb-code-warn'), msg = '';
                 if (/<iframe/i.test(code) && !/<form/i.test(code)) {
-                    msg = 'This form is shown in an iframe, so Cart Conversion Boost can\'t pre-fill it or use silent opt-in. It will still open in the pop-up.';
+                    msg = 'This form is shown in an iframe, so Cart Conversion Boost can\'t fill it in or use silent opt-in. It will still open in the pop-up.';
                     if (/sibforms|sendinblue|brevo/i.test(code)) msg += ' In Brevo, choose the "HTML" embed option instead.';
                     if (/typeform|jotform|docs\.google/i.test(code)) msg += ' Forms from this tool always use an iframe.';
                 }
-                if (/hsforms|hs-scripts|hbspt/i.test(code)) msg = (msg ? msg + ' ' : '') + 'HubSpot: only forms built in HubSpot\'s legacy form editor, set as raw HTML, can be pre-filled. Forms from HubSpot\'s new editor use an iframe.';
+                if (/hsforms|hs-scripts|hbspt/i.test(code)) msg = (msg ? msg + ' ' : '') + 'HubSpot: only forms built in HubSpot\'s legacy form editor, set as raw HTML, can be filled in. Forms from HubSpot\'s new editor use an iframe.';
                 box.toggle(!!msg).find('p').text(msg);
             }
-            $('#ccb-look').on('change', function () {
+            $('.ccb-look').on('change', function () {
                 var l = looks[this.value] || {};
                 Object.keys(l).forEach(function (k) { $('[data-ccb-live="' + k + '"]').prop('checked', l[k]); });
                 live();

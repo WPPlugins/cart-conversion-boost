@@ -10,6 +10,7 @@
     var SYNCED = 'cpccb_woo_synced';    // email already handed to WooCommerce this visit
     var RECOVER = 'cpccb_recover';      // arrived from a cart-abandon email
     var OPTED = 'cpccb_cart_optin';     // already added to a cart-abandon list this visit
+    var SRC = 'cpccb_src';              // arrived from another email (newsletter, past customers...)
     var debug = /[?&]ccb_debug=1/.test(window.location.search);
 
     function log() {
@@ -56,12 +57,19 @@
     }
 
     /* ---------------------------------------------------------------
-     * The marker on cart-abandon email links: ?ccb_recover=1
+     * The marker on cart-abandon email links: ?ccb_recover=1 (only the exact value 1).
+     * Links in other emails carry a name instead: ?ccb_src=newsletter
      * --------------------------------------------------------------- */
+    function srcLabel(v) {
+        return String(v || '').toLowerCase().trim().replace(/[^a-z0-9-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 20);
+    }
     var qs = params();
-    var cameByMarker = !!(qs && qs.get('ccb_recover'));
+    var cameByMarker = !!(qs && qs.get('ccb_recover') === '1');
     if (cameByMarker) ssSet(RECOVER, '1');
     var recovering = ssGet(RECOVER) === '1';
+    var cameSrc = (!cameByMarker && qs) ? srcLabel(qs.get('ccb_src')) : '';
+    if (cameSrc) ssSet(SRC, cameSrc); // the last email name seen in the visit gets the sale
+    var source = recovering ? '' : srcLabel(ssGet(SRC));
 
     /* ---------------------------------------------------------------
      * Measure only: nothing is pre-filled and no pop-up opens. A Buy button that
@@ -81,12 +89,31 @@
      * ThriveCart links: count visitors sent to the checkout, and carry the
      * marker through ThriveCart so a recovered sale can be seen afterwards.
      * --------------------------------------------------------------- */
+    var tcHosts = (cfg.tc_hosts || []).map(function (h) { return String(h).toLowerCase(); });
     function isThriveCart(href) {
         try {
             var a = document.createElement('a');
             a.href = href;
-            return /\.thrivecart\.com$/i.test(a.hostname);
+            var host = a.hostname.toLowerCase();
+            return /\.thrivecart\.com$/i.test(host) || tcHosts.indexOf(host) !== -1;
         } catch (e) { return false; }
+    }
+    function visitRef() {
+        var s = '';
+        try {
+            var b = new Uint8Array(6);
+            window.crypto.getRandomValues(b);
+            for (var i = 0; i < b.length; i++) s += ('0' + b[i].toString(16)).slice(-2);
+        } catch (e) { s = (Date.now().toString(16) + Math.random().toString(16).slice(2)).slice(0, 12); }
+        return s;
+    }
+    /* What ThriveCart hands back in its order notification, so a sale can be matched to this visit. */
+    function tcPairs() {
+        var pairs = ['passthrough[ccb_id]=' + visitRef()];
+        if (cfg.site) pairs.push('passthrough[ccb_site]=' + encodeURIComponent(cfg.site));
+        if (recovering) pairs.push('passthrough[ccb_recover]=1');
+        else if (source) pairs.push('passthrough[ccb_src]=' + encodeURIComponent(source));
+        return pairs;
     }
     function isCpccb(href) {
         try {
@@ -106,13 +133,30 @@
         if (!a) return;
         var href = a.getAttribute('href') || '';
         if (isThriveCart(href)) {
-            if (recovering) a.setAttribute('href', addParam(href, 'passthrough[ccb_recover]=1'));
+            if (!/passthrough(\[|%5B)ccb_id/i.test(href)) {
+                tcPairs().forEach(function (pair) { href = addParam(href, pair); });
+                a.setAttribute('href', href);
+            }
             stat('tc_sent');
-            if (/passthrough(\[|%5B)customer_email/i.test(a.getAttribute('href'))) stat('tc_prefilled');
-        } else if (recovering && isCpccb(href)) {
-            a.setAttribute('href', addParam(href, 'ccb_recover=1'));
+            if (/passthrough(\[|%5B)customer_email/i.test(href)) stat('tc_prefilled');
+        } else if (isCpccb(href)) {
+            if (recovering) a.setAttribute('href', addParam(href, 'ccb_recover=1'));
+            else if (source) a.setAttribute('href', addParam(href, 'ccb_src=' + encodeURIComponent(source)));
         }
     }, true);
+
+    /* ThriveCart checkouts embedded in the page read their extra values from data-thrivecart-querystring. */
+    function tagEmbeds() {
+        var els = document.querySelectorAll('[data-thrivecart-account], [data-thrivecart-querystring]');
+        for (var i = 0; i < els.length; i++) {
+            var q = els[i].getAttribute('data-thrivecart-querystring') || '';
+            if (/passthrough(\[|%5B)ccb_id/i.test(q)) continue;
+            var add = tcPairs().join('&');
+            els[i].setAttribute('data-thrivecart-querystring', q ? q + '&' + add : add);
+        }
+    }
+    tagEmbeds();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tagEmbeds);
 
     if (!cfg.woo) return;
 
@@ -178,16 +222,19 @@
             if (Date.now() - newSince < 3000) return;
         }
         var needMarker = recovering && ssGet(RECOVER + '_sent') !== '1';
-        if (!id && !needMarker) return;
-        if (id && ssGet(SYNCED) === id.email && !needMarker) return;
+        var needSrc = !recovering && source && ssGet(SRC + '_sent') !== source;
+        if (!id && !needMarker && !needSrc) return;
+        if (id && ssGet(SYNCED) === id.email && !needMarker && !needSrc) return;
         syncing = true;
         var data = {};
         if (id) { data.email = id.email; data.first = id.first; data.last = id.last; data.full = id.full; }
         if (needMarker) data.recover = '1';
+        else if (needSrc) data.src = source;
         post(cfg.ajax, data, function (j) {
             syncing = false;
             if (!j) return;
             if (needMarker) ssSet(RECOVER + '_sent', '1');
+            if (needSrc) ssSet(SRC + '_sent', source);
             if (id && j.ok) {
                 ssSet(SYNCED, id.email);
                 log('details handed to WooCommerce');
@@ -212,7 +259,7 @@
     function tidy() {
         var p = params();
         if (!p || !window.history || !history.replaceState) return;
-        var mine = ['ccb_email', 'ccb_first', 'ccb_last', 'ccb_name', 'ccb_fresh', 'ccb_recover', 'ccb_atc'];
+        var mine = ['ccb_email', 'ccb_first', 'ccb_last', 'ccb_name', 'ccb_fresh', 'ccb_recover', 'ccb_src', 'ccb_atc'];
         var had = false;
         mine.forEach(function (k) { if (p.has(k)) had = true; });
         var keys = [];
@@ -309,6 +356,25 @@
         if (identity() && ssGet(OPTED) !== '1') ssSet(OPTED, '1');
         var pop = document.getElementById('ccb-popup-' + popId);
         if (pop && pop.getAttribute('data-ccb-url') !== pendingUrl) pop.setAttribute('data-ccb-url', pendingUrl);
+        if (pop) relabel(pop);
+    }
+
+    /* An email tool's stock button text ("Subscribe", "Sign up") reads like a newsletter
+       in an Add to cart pop-up. Swapped for words that say what happens next; a button the
+       seller has worded themselves is left alone. */
+    var STOCK_BUTTON = /^(subscribe|subscribe now|sign ?up|sign me up|sign up now|submit|send|join|join now|join the list|join our list|get started|ok|go)[.!]?$/i;
+    var BASKET_TEXT = 'Continue to my basket';
+    function relabel(pop) {
+        var els = pop.querySelectorAll('button, input[type="submit"]');
+        for (var i = 0; i < els.length; i++) {
+            var el = els[i];
+            if (el.hasAttribute('data-ccb-close') || el.closest('.ccb-pop__close')) continue;
+            if (el.tagName === 'INPUT') {
+                if (STOCK_BUTTON.test((el.value || '').trim())) el.value = BASKET_TEXT;
+            } else if (el.children.length === 0 && STOCK_BUTTON.test((el.textContent || '').trim())) {
+                el.textContent = BASKET_TEXT;
+            }
+        }
     }
     setInterval(aimPopup, 150);
 
