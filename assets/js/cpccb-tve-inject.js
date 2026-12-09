@@ -2080,11 +2080,40 @@
     }
 
     /* Signed up: on to the product's Cart Conversion Boost URL (pre-filled). */
+    function ccbGoingNote(pop) {
+        var box = pop.querySelector('.ccb-pop__box');
+        if (!box || box.querySelector('.ccb-pop__going')) return;
+        var kids = box.children;
+        for (var i = 0; i < kids.length; i++) {
+            var k = kids[i];
+            if (k.classList.contains('ccb-pop__close') || k.classList.contains('ccb-pop__step') || k.classList.contains('ccb-pop__bar') || k.classList.contains('ccb-pop__headline')) continue;
+            if (!k.hasAttribute('data-ccb-hid')) { k.setAttribute('data-ccb-hid', k.style.display || ''); k.style.display = 'none'; }
+        }
+        var p = document.createElement('p');
+        p.className = 'ccb-pop__going';
+        p.setAttribute('role', 'status');
+        p.style.cssText = 'margin:14px 0 6px;font-size:17px;font-weight:600;text-align:center';
+        p.textContent = pop.getAttribute('data-ccb-going') || silentMessage;
+        box.appendChild(p);
+    }
+
+    function ccbGoingUndo(pop) {
+        if (!pop) return;
+        var note = pop.querySelector('.ccb-pop__going');
+        if (note) note.parentNode.removeChild(note);
+        var hid = pop.querySelectorAll('[data-ccb-hid]');
+        for (var i = 0; i < hid.length; i++) {
+            hid[i].style.display = hid[i].getAttribute('data-ccb-hid');
+            hid[i].removeAttribute('data-ccb-hid');
+        }
+    }
+
     function ccbGo(pop) {
         if (ccbGoing || !pop) return;
         var url = pop.getAttribute('data-ccb-url') || '';
         if (!url) return;
         ccbGoing = true;
+        ccbGoingNote(pop);
         if (!isEmpty(current)) url = appendParams(url, toCpccbParams(current));
         window.location.href = url;
     }
@@ -2172,6 +2201,13 @@
             if (fresh(ccbVisibleWithText(box, CCB_BAD), badBefore)) { fail(); return; }
             if (Date.now() - started > 60000) stop();
         }, 150);
+        var mo = null;
+        try {
+            mo = new MutationObserver(function () {
+                if (!done && fresh(ccbVisibleWithText(box, CCB_OK), okBefore)) succeed();
+            });
+            mo.observe(box, { subtree: true, childList: true, attributes: true, characterData: true });
+        } catch (e) {}
         var jq = window.jQuery;
         var signals = function (add) {
             var jqNames = [];
@@ -2188,6 +2224,7 @@
         function stop() {
             done = true;
             clearInterval(timer);
+            if (mo) mo.disconnect();
             signals(false);
             if (ccbWatches[id] && ccbWatches[id].stop === stop) delete ccbWatches[id];
         }
@@ -2383,6 +2420,8 @@
     window.addEventListener('pageshow', function (e) {
         if (e.persisted) {
             ccbGoing = false;
+            var going = document.querySelectorAll('.ccb-pop__going');
+            for (var g = 0; g < going.length; g++) ccbGoingUndo(going[g].closest('[data-ccb-popup]'));
             if (ccbOpenPop) ccbClose(ccbOpenPop);
         }
     });

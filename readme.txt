@@ -2,9 +2,9 @@
 Contributors: Cart Conversion Boost,cartconversion,duncanre
 Tags: thrivecart, thrive themes, kit, convertkit, elementor
 Requires at least: 5.8
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 0.0.23
+Stable tag: 0.0.24
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Author URL: https://cartconversionboost.com/about/
@@ -326,6 +326,10 @@ A note on privacy law: UK and EU rules (PECR and the ePrivacy Directive) cover a
 
 == Changelog ==
 
+= 0.0.24 =
+* Pop-ups: once the sign-up has gone through, the email tool's own thank-you message (for example "Thank you for subscribing to our newsletter") is replaced by a short "One moment - taking you to..." line while the next page opens.
+* Tested with WordPress 7.2.
+
 = 0.0.23 =
 * New: WooCommerce. If your site sells through WooCommerce, the checkout now opens with the buyer's name and email filled in, on the classic checkout and the block checkout. Save a WooCommerce address in your Products list (for example your checkout address with `?add-to-cart=123`) and use the Cart Conversion Boost URL as before, or just let the plugin fill the checkout for visitors it already knows.
 * New: a pop-up on WooCommerce's own Add to cart buttons. Choose one of your pop-ups under Settings, WooCommerce: a new visitor sees it once, signs up, and the product is added as normal. A visitor you already know never sees it and is only added to your cart-abandon list once per visit.
@@ -455,8 +459,8 @@ A note on privacy law: UK and EU rules (PECR and the ePrivacy Directive) cover a
 
 == Upgrade Notice ==
 
-= 0.0.23 =
-Adds WooCommerce support, a Results page (with ThriveCart sales by webhook) and a clearer layout for every settings screen. Your settings are kept.
+= 0.0.24 =
+Your email tool's thank-you message no longer flashes up in the pop-up before the checkout opens.
 
 = 0.0.21 =
 Faster Silent opt-in with EmailOctopus forms that have reCAPTCHA switched off.

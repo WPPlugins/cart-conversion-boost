@@ -19,7 +19,7 @@ if (!defined('ABSPATH')) {
 class CPCCB_Woo_Stats
 {
     const IS_PRO      = false;
-    const VERSION     = '0.0.23';
+    const VERSION     = '0.0.24';
     const OPT         = 'cpccb_woo_stats';
     const DATA        = 'cpccb_stats_data';
     const PAGE        = 'cpccb-stats';

@@ -356,6 +356,7 @@
         if (identity() && ssGet(OPTED) !== '1') ssSet(OPTED, '1');
         var pop = document.getElementById('ccb-popup-' + popId);
         if (pop && pop.getAttribute('data-ccb-url') !== pendingUrl) pop.setAttribute('data-ccb-url', pendingUrl);
+        if (pop) pop.setAttribute('data-ccb-going', 'One moment - taking you to your basket...');
         if (pop) relabel(pop);
     }
 
