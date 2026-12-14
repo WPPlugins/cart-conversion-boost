@@ -90,6 +90,21 @@
                 if (first) first.focus();
             });
         }
+        // Free version: "Use this" on a ThriveCart page found on the site fills the product and saves.
+        document.addEventListener('click', function (e) {
+            var use = e.target && e.target.closest ? e.target.closest('.cpccb-use-found') : null;
+            if (!use) return;
+            var row = wrapper.querySelector('.cpccb-product-row');
+            if (!row) return;
+            var url = row.querySelector('input[type="url"]');
+            var name = row.querySelector('input[type="text"]');
+            if (url) url.value = use.getAttribute('data-url') || '';
+            if (name && !name.value) name.value = use.getAttribute('data-name') || '';
+            use.disabled = true;
+            use.textContent = 'Saving...';
+            var form = wrapper.closest('form');
+            if (form) { if (form.requestSubmit) form.requestSubmit(); else form.submit(); }
+        });
         wrapper.addEventListener('click', function (e) {
             var rm = e.target && e.target.closest ? e.target.closest('.cpccb-remove-row') : null;
             if (!rm) return;
@@ -117,6 +132,10 @@
             var kindEl = document.querySelector('input[name="cpccb_link_kind"]:checked');
             var kind = kindEl ? kindEl.value : 'recover';
             var base = product && product.value ? product.value : box.getAttribute('data-base');
+            var pageWrap = document.getElementById('cpccb-link-page-wrap');
+            var pageEl = document.getElementById('cpccb-link-page');
+            if (pageWrap) pageWrap.hidden = base !== 'page';
+            if (base === 'page') base = (pageEl && pageEl.value.trim()) || box.getAttribute('data-base');
             var o = tool ? tool.options[tool.selectedIndex] : null;
             var first = (o && o.getAttribute('data-first')) || '[first name]';
             var mail = (o && o.getAttribute('data-email')) || '[email]';
@@ -135,7 +154,7 @@
                     : 'Put this link on every button and link in your ' + (words[kind] || ('"' + (name || 'other') + '"')) + ' emails. Sales from it show under Sales from your other emails, not as recovered sales.';
             }
         }
-        [product, tool, custom].forEach(function (el) { if (el) { el.addEventListener('change', fill); el.addEventListener('input', fill); } });
+        [product, tool, custom, document.getElementById('cpccb-link-page')].forEach(function (el) { if (el) { el.addEventListener('change', fill); el.addEventListener('input', fill); } });
         document.querySelectorAll('input[name="cpccb_link_kind"]').forEach(function (r) { r.addEventListener('change', fill); });
         fill();
     }

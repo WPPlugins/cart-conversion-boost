@@ -19,7 +19,7 @@ if (!defined('ABSPATH')) {
 class CPCCB_Woo_Stats
 {
     const IS_PRO      = false;
-    const VERSION     = '0.0.24';
+    const VERSION     = '0.0.31';
     const OPT         = 'cpccb_woo_stats';
     const DATA        = 'cpccb_stats_data';
     const PAGE        = 'cpccb-stats';
@@ -41,6 +41,12 @@ class CPCCB_Woo_Stats
         add_action('admin_menu', [$this, 'menu'], 20);
         add_action('admin_post_cpccb_stats_save', [$this, 'save']);
         add_action('wp_enqueue_scripts', [$this, 'enqueue'], 20);
+        // Speed plugins that hold scripts back until the visitor's first click or scroll would
+        // leave the Buy links unfilled for that first click. Keep this plugin's scripts out.
+        add_filter('rocket_delay_js_exclusions', [__CLASS__, 'speed_exclusions']);    // WP Rocket
+        add_filter('litespeed_optm_js_defer_exc', [__CLASS__, 'speed_exclusions']);   // LiteSpeed Cache
+        add_filter('perfmatters_delay_js_exclusions', [__CLASS__, 'speed_exclusions']); // Perfmatters
+        add_filter('sgo_js_async_exclude', [__CLASS__, 'speed_exclusion_handles']);    // SiteGround Speed Optimizer
 
         // Visitor details and the "came back from a cart-abandon email" marker.
         add_action('template_redirect', [$this, 'on_request'], 5);
@@ -414,12 +420,53 @@ class CPCCB_Woo_Stats
             return 0;
         }
         $p = $this->settings->get_active_product();
-        if (!$p || empty($p['url'])) {
-            return 0;
+        if ($p && !empty($p['url'])) {
+            $q = (string) wp_parse_url($p['url'], PHP_URL_QUERY);
+            parse_str($q, $args);
+            if (!empty($args['add-to-cart'])) {
+                return absint($args['add-to-cart']);
+            }
         }
-        $q = (string) wp_parse_url($p['url'], PHP_URL_QUERY);
-        parse_str($q, $args);
-        return isset($args['add-to-cart']) ? absint($args['add-to-cart']) : 0;
+        // No saved product: the product picked on the pop-up's own page ("Which Buy buttons open it").
+        $map = self::popup_map();
+        return $map ? (int) array_key_first($map) : 0;
+    }
+
+    /**
+     * Products that have their own pop-up, picked on the pop-up's page: WooCommerce product
+     * number => pop-up number. Pro: every pop-up; free: its one pop-up.
+     */
+    public static function popup_map(): array
+    {
+        $d = get_option('cpccb_popups', []);
+        $items = (is_array($d) && isset($d['items']) && is_array($d['items'])) ? $d['items'] : [];
+        ksort($items);
+        if (!self::IS_PRO) {
+            $items = array_slice($items, 0, 1, true);
+        }
+        $map = [];
+        foreach ($items as $id => $p) {
+            $w = is_array($p) ? (string) ($p['attach_woo'] ?? '') : '';
+            if (ctype_digit($w) && (int) $w > 0) {
+                $map[(int) $w] = (int) $id;
+            }
+        }
+        return $map;
+    }
+
+    /** Set (or clear) the pop-up for every Add to basket button, from a pop-up's own page. */
+    public static function set_all_popup(int $id, bool $on): void
+    {
+        $o = self::opts();
+        if ($on) {
+            $o['woo_popup'] = $id;
+        } elseif ((int) $o['woo_popup'] === $id) {
+            $o['woo_popup'] = 0;
+        } else {
+            return;
+        }
+        update_option(self::OPT, $o, false);
+        self::purge_page_cache();
     }
 
     /** May this visitor's checkout be pre-filled now? Pro: always. Free: when its one product is in the cart. */
@@ -1224,12 +1271,37 @@ class CPCCB_Woo_Stats
             'is_cart'     => $woo && function_exists('is_cart') && is_cart(),
             'is_checkout' => $woo && function_exists('is_checkout') && is_checkout(),
             'popup'       => ($woo && !$measuring) ? (int) $o['woo_popup'] : 0,
+            'popups'      => ($woo && !$measuring) ? (object) self::popup_map() : (object) [],
             'product'     => $this->free_product_id(),
             'pro'         => self::IS_PRO,
             'cpccb_base'  => esc_url_raw(home_url('/cpccb/')),
             'tc_hosts'    => $this->tc_hosts(),
             'site'        => self::site_code(),
         ]);
+    }
+
+    /** Parts of this plugin's script addresses and inline settings, for the speed plugins' "don't delay" lists. */
+    public static function speed_exclusions($list)
+    {
+        $list = is_array($list) ? $list : (is_string($list) && $list !== '' ? [$list] : []);
+        foreach (['cart-conversion-boost/assets/js', 'Cart_Conversion_Boost_Pro/assets/js', 'cpccb_inject_config', 'cpccb_woo_config', 'cpccb-greeting-head-css'] as $part) {
+            if (!in_array($part, $list, true)) {
+                $list[] = $part;
+            }
+        }
+        return $list;
+    }
+
+    /** The same, as script handles (SiteGround Speed Optimizer). */
+    public static function speed_exclusion_handles($list)
+    {
+        $list = is_array($list) ? $list : [];
+        foreach (['cpccb-tve-inject', 'cpccb-woo', 'cpccb-greeting'] as $h) {
+            if (!in_array($h, $list, true)) {
+                $list[] = $h;
+            }
+        }
+        return $list;
     }
 
     /** ThriveCart checkouts on the seller's own domain (pay.example.com), so their links get the same values. */
@@ -1495,19 +1567,26 @@ class CPCCB_Woo_Stats
         $first = $tool ? $tools[$tool][1] : '[first name]';
         $mail = $tool ? $tools[$tool][2] : '[email]';
         $link_options = [];
+        if ($tc || !$woo) {
+            $link_options['page'] = 'A page on your site (your sales page, for example)';
+        }
         if ($woo && !$tc) {
             $link_options[$base] = 'Your checkout page';
         }
         foreach ($products as $p) {
             if (!empty($p['url']) && isset($p['id'])) {
                 $u = home_url('/cpccb/' . (int) $p['id']);
-                $link_options[$u] = (string) $p['name'] . ' (' . preg_replace('#^https?://#', '', $u) . ')';
+                $link_options[$u] = (string) $p['name'] . ', Cart Conversion Boost URL (' . preg_replace('#^https?://#', '', $u) . ')';
             }
         }
         if ($woo && $tc) {
             $link_options[$base] = 'Your WooCommerce checkout page';
         }
+        $link_home = home_url('/');
         $link_base = $link_options ? (string) array_key_first($link_options) : $base;
+        if ($link_base === 'page') {
+            $link_base = $link_home;
+        }
         $nice = function ($ts) {
             return wp_date(get_option('date_format'), (int) $ts);
         };
@@ -1710,13 +1789,18 @@ class CPCCB_Woo_Stats
                         <div><div class="ccb-k ccb-k-why">Why it helps you</div><p>You see what your cart-abandon emails earn you, and what your other emails bring in, as separate numbers.</p></div>
                     </div>
                     <ol class="ccb-steps">
-                        <li><label for="cpccb-link-product">Product</label>
+                        <li><label for="cpccb-link-product">Where the link goes</label>
                             <select id="cpccb-link-product" class="ccb-input">
                                 <?php foreach ($link_options as $u => $label) : ?>
                                     <option value="<?php echo esc_attr($u); ?>"><?php echo esc_html($label); ?></option>
                                 <?php endforeach; ?>
-                                <?php if (!$link_options) : ?><option value="<?php echo esc_attr($base); ?>">Add a product on the Settings page first</option><?php endif; ?>
-                            </select></li>
+                                <?php if (!$link_options) : ?><option value="<?php echo esc_attr($base); ?>">Your checkout page</option><?php endif; ?>
+                            </select>
+                            <div id="cpccb-link-page-wrap"<?php echo isset($link_options['page']) ? '' : ' hidden'; ?> style="margin-top:8px">
+                                <label class="ccb-label" for="cpccb-link-page">Address of the page</label>
+                                <input type="url" id="cpccb-link-page" class="ccb-input" style="max-width:520px" value="<?php echo esc_attr($link_home); ?>" placeholder="<?php echo esc_attr($link_home); ?>">
+                                <p class="ccb-small" style="margin-top:6px">Paste the page your email should open, usually your sales page. The Buy links on it then open your checkout filled in.</p>
+                            </div></li>
                         <li><label for="cpccb-email-tool">Your email tool</label>
                             <select id="cpccb-email-tool" name="email_tool" class="ccb-input">
                                 <option value="" <?php selected($tool, ''); ?>>Choose your email tool...</option>
@@ -1748,6 +1832,14 @@ class CPCCB_Woo_Stats
                         <p>A recovered sale is someone who left your checkout without buying, then came back from a cart-abandon email and bought. If the cart-abandon link also goes in your newsletter, newsletter buyers are counted as recovered, and that number stops telling you what your cart-abandon emails earn.</p>
                         <p>Every link keeps the name and email merge fields, so the checkout is filled in again on any device.</p>
                     </details>
+                    <?php if ($tc) : ?>
+                    <details>
+                        <summary>Linking straight to your ThriveCart checkout instead?</summary>
+                        <p>Add your email tool's merge fields to your ThriveCart product page address like this:</p>
+                        <p><code>?passthrough[customer_firstname]=<?php echo esc_html($first); ?>&amp;passthrough[customer_email]=<?php echo esc_html($mail); ?></code></p>
+                        <p>In cart-abandon emails, add <code>&amp;passthrough[ccb_recover]=1</code> to the end, so the sale counts as recovered. If your email tool breaks the square brackets, write <code>[</code> as <code>%5B</code> and <code>]</code> as <code>%5D</code>.</p>
+                    </details>
+                    <?php endif; ?>
                 </section>
 
                 <section class="ccb-panel">

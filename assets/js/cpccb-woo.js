@@ -283,8 +283,18 @@
      * list this visit clicks straight through. A visitor known from another opt-in
      * is added once (Silent opt-in), then never again.
      * --------------------------------------------------------------- */
-    var popId = parseInt(cfg.popup, 10) || 0;
-    if (!popId || cfg.measuring) return;
+    var allPop = parseInt(cfg.popup, 10) || 0;    // the pop-up for every Add to cart button
+    var byProduct = cfg.popups || {};              // product number -> its own pop-up
+    var popId = 0;                                 // the pop-up for the button just clicked
+    if ((!allPop && !Object.keys(byProduct).length) || cfg.measuring) return;
+
+    /* The pop-up for a product: its own, else the one for every button. Free: its one product only. */
+    function popupFor(pid) {
+        var own = parseInt(byProduct[String(pid)], 10) || 0;
+        if (own) return own;
+        if (!cfg.pro && (!cfg.product || parseInt(cfg.product, 10) !== pid)) return 0;
+        return allPop;
+    }
 
     var BUTTONS = 'a.add_to_cart_button, button.single_add_to_cart_button, button[name="add-to-cart"], a[href*="add-to-cart="], .wc-block-components-product-button__button, .wp-block-button__link.add_to_cart_button';
     var pendingUrl = '';
@@ -337,19 +347,20 @@
     }
 
     function ensureTrigger() {
-        if (trigger) return trigger;
-        trigger = document.createElement('a');
+        if (!trigger) {
+            trigger = document.createElement('a');
+            trigger.setAttribute('aria-hidden', 'true');
+            trigger.setAttribute('tabindex', '-1');
+            trigger.style.display = 'none';
+            document.body.appendChild(trigger);
+        }
         trigger.setAttribute('href', '#ccb-popup-' + popId);
-        trigger.setAttribute('aria-hidden', 'true');
-        trigger.setAttribute('tabindex', '-1');
-        trigger.style.display = 'none';
-        document.body.appendChild(trigger);
         return trigger;
     }
 
     /* The pop-up sends the buyer on to its data-ccb-url after the sign-up: point that at the product. */
     function aimPopup() {
-        if (!pendingUrl) return;
+        if (!pendingUrl || !popId) return;
         // Signed up in the pop-up (or sent unseen): on the list for this visit. Noted here,
         // before the page changes, because some add-to-cart plugins redirect without the
         // details in the address, and the next page could not tell.
@@ -387,7 +398,9 @@
         if (btn.classList.contains('disabled') || btn.disabled) return; // e.g. no variation chosen yet
         var pid = productIdOf(btn);
         if (!pid) return;
-        if (!cfg.pro && (!cfg.product || parseInt(cfg.product, 10) !== pid)) return; // free: its one product
+        var forThis = popupFor(pid);
+        if (!forThis) return; // no pop-up for this product (free: not its one product)
+        popId = forThis;
         e.preventDefault();
         e.stopPropagation();
         if (e.stopImmediatePropagation) e.stopImmediatePropagation();

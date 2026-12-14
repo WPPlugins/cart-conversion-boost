@@ -83,6 +83,8 @@ class CPCCB_Popups
             'note_on' => true,
             'note' => 'Next step may take a few seconds to load',
             'css_class' => '',
+            'attach_url' => '', // open on every link to this checkout page
+            'attach_woo' => '', // WooCommerce product number whose Add to basket buttons open it
         ];
     }
 
@@ -187,15 +189,24 @@ class CPCCB_Popups
 
     public function filter_page($html)
     {
-        if (!is_string($html) || stripos($html, '#ccb-popup-') === false || stripos($html, '</body>') === false) {
+        if (!is_string($html) || stripos($html, '</body>') === false) {
             return $html;
         }
-        if (!preg_match_all('/#ccb-popup-(\d+)/', $html, $m)) {
+        $ids = preg_match_all('/#ccb-popup-(\d+)/', $html, $m) ? array_map('intval', $m[1]) : [];
+        // Pop-ups set to open on links to a checkout page: add them where the page links to it.
+        $flat = str_replace(['\/', '&#038;', '&amp;'], ['/', '&', '&'], $html);
+        foreach ($this->usable() as $pid => $pp) {
+            $key = (string) ($pp['attach_url'] ?? '') !== '' ? self::attach_key((string) $pp['attach_url']) : '';
+            if ($key !== '' && stripos($flat, '//' . $key) !== false) {
+                $ids[] = (int) $pid;
+            }
+        }
+        if (!$ids) {
             return $html;
         }
         $all = $this->all();
         $markup = '';
-        foreach (array_unique(array_map('intval', $m[1])) as $id) {
+        foreach (array_unique($ids) as $id) {
             if (isset($all[$id]) && strpos($html, 'id="ccb-popup-' . $id . '"') === false) {
                 $markup .= $this->render($id, $all[$id]);
             }
@@ -317,7 +328,8 @@ class CPCCB_Popups
         $label = $p['headline_on'] && $p['headline'] !== '' ? $p['headline'] : ($p['name'] !== '' ? $p['name'] : 'Sign up');
 
         $h = '<div class="' . esc_attr($classes) . '" id="ccb-popup-' . $id . '" data-ccb-popup="' . $id . '"'
-            . ' data-ccb-url="' . esc_url($this->ccb_url($p)) . '" data-ccb-load="' . ($with_page ? 'page' : 'later') . '"'
+            . ' data-ccb-url="' . esc_url($this->ccb_url($p) !== '' ? $this->ccb_url($p) : (string) $p['attach_url']) . '"'
+            . ((string) $p['attach_url'] !== '' && !$basic ? ' data-ccb-attach="' . esc_attr(self::attach_key((string) $p['attach_url'])) . '"' : '') . ' data-ccb-load="' . ($with_page ? 'page' : 'later') . '"'
             . ($basic ? ' data-ccb-basic="1"' : '') . ($open ? '' : ' inert') . ' style="' . $style . '">';
         $h .= '<div class="ccb-pop__overlay" data-ccb-close></div>';
         $h .= '<div class="ccb-pop__box" role="dialog" aria-modal="true" aria-label="' . esc_attr($label) . '">';
@@ -423,7 +435,7 @@ class CPCCB_Popups
         <header class="ccb-head">
             <div class="ccb-head-text">
                 <h1>Pop-ups</h1>
-                <p class="ccb-intro">A pop-up holds your email tool's form. Link a Buy button to it and visitors sign up before they reach your checkout, which then opens already filled in. Visitors you already know skip it (silent opt-in).</p>
+                <p class="ccb-intro">A pop-up holds your email tool's form. Choose which Buy buttons open it, and visitors sign up before they reach your checkout, which then opens already filled in. Your Buy buttons stay as they are. Visitors you already know skip it (silent opt-in).</p>
             </div>
             <?php if ($can_add && $all) : ?>
                 <a class="ccb-btn" href="<?php echo esc_url($new); ?>">Add a pop-up</a>
@@ -431,15 +443,12 @@ class CPCCB_Popups
         </header>
         <hr class="wp-header-end">
         <?php $this->notice(); ?>
-        <?php if (!$products) : ?>
-            <div class="notice notice-warning inline" style="margin-top:16px"><p>Add a product to your checkout links on the <a href="<?php echo esc_url(admin_url('admin.php?page=cart-conversion-boost#links')); ?>">Settings page</a> first: a pop-up sends buyers to its CCB URL.</p></div>
-        <?php endif; ?>
         <div class="ccb-layout">
             <div class="ccb-cards-list">
                 <?php if (!$all) : ?>
                     <section class="ccb-panel">
                         <h2>No pop-ups yet</h2>
-                        <p style="margin:6px 0 0">You'll need the embed code of a form from your email tool, and a product in your checkout links on the Settings page.</p>
+                        <p style="margin:6px 0 0">You'll need the embed code of a form from your email tool.</p>
                         <p style="margin:16px 0 0"><a class="ccb-btn" href="<?php echo esc_url($new); ?>">Add your first pop-up</a></p>
                     </section>
                 <?php endif; ?>
@@ -454,16 +463,23 @@ class CPCCB_Popups
                         <div class="ccb-pop-card-top">
                             <div>
                                 <h2><?php echo esc_html($p['name'] !== '' ? $p['name'] : 'Pop-up ' . $id); ?></h2>
-                                <p>Leads to: <?php echo $prod ? esc_html($prod['name'] . ' (' . preg_replace('#^https?://#', '', home_url('/cpccb/' . $prod_id)) . ')') : 'no product yet'; ?></p>
+                                <?php if ((string) $p['attach_url'] !== '') : ?>
+                                    <p>Opens on links to: <?php echo esc_html(preg_replace('#^https?://#', '', (string) $p['attach_url'])); ?></p>
+                                <?php elseif ((string) $p['attach_woo'] !== '' || $woo_popup === (int) $id) : ?>
+                                    <p>Leads to: the basket, with the product added</p>
+                                <?php else : ?>
+                                    <p>Leads to: <?php echo $prod ? esc_html($prod['name'] . ' (' . preg_replace('#^https?://#', '', home_url('/cpccb/' . $prod_id)) . ')') : 'no product yet'; ?></p>
+                                <?php endif; ?>
                                 <?php if ($off) : ?><p><em>Saved by Pro: still opens from its Buy buttons, without filling in or silent opt-in.</em></p><?php endif; ?>
                             </div>
                             <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-                                <?php if ($woo_popup === (int) $id) : ?><span class="ccb-badge ccb-badge-info">Shown on Add to basket</span><?php endif; ?>
+                                <?php if ($woo_popup === (int) $id) : ?><span class="ccb-badge ccb-badge-info">Shown on every Add to basket</span><?php endif; ?>
+                                <?php if ((string) $p['attach_woo'] !== '' && class_exists('WooCommerce')) : ?><span class="ccb-badge ccb-badge-info">Shown on Add to basket: <?php echo esc_html(get_the_title((int) $p['attach_woo'])); ?></span><?php endif; ?>
                                 <a class="ccb-btn" href="<?php echo esc_url($this->admin_url_for(['edit' => $id])); ?>">Edit<span class="ccb-sr"> <?php echo esc_html($p['name']); ?></span></a>
                             </div>
                         </div>
                         <div class="ccb-pop-use">
-                            <div class="ccb-k">Put it on a Buy button (use either)</div>
+                            <div class="ccb-k"><?php echo (string) $p['attach_url'] !== '' ? 'Or open it from any other button (use either)' : 'Put it on a Buy button (use either)'; ?></div>
                             <div class="ccb-pop-use-row">
                                 <code><?php echo esc_html($link); ?></code><button type="button" class="ccb-btn-2" data-ccb-copy="<?php echo esc_attr($link); ?>">Copy link</button>
                                 <code><?php echo esc_html($code); ?></code><button type="button" class="ccb-btn-2" data-ccb-copy="<?php echo esc_attr($code); ?>">Copy shortcode</button>
@@ -490,7 +506,7 @@ class CPCCB_Popups
                 <?php if (class_exists('WooCommerce')) : ?>
                 <div class="ccb-panel">
                     <h2>Selling with WooCommerce?</h2>
-                    <p>Choose a pop-up for your Add to basket buttons under <a href="<?php echo esc_url(admin_url('admin.php?page=cart-conversion-boost#woo')); ?>">Settings, WooCommerce</a>. No link needed.</p>
+                    <p>Open a pop-up on your Add to basket buttons: on the pop-up's page, step 2, pick every Add to basket button or one product's. No link needed.</p>
                 </div>
                 <?php endif; ?>
                 <div class="ccb-panel">
@@ -517,7 +533,7 @@ class CPCCB_Popups
         ?>
         <p style="margin:0 0 6px"><a href="<?php echo esc_url($this->admin_url_for()); ?>">&larr; All pop-ups</a></p>
         <h1><?php echo $id ? 'Edit pop-up' : 'Add a pop-up'; ?></h1>
-        <p class="ccb-intro">A pop-up holds your email tool's form. When someone clicks your Buy button, they sign up here first, then go to a checkout that is already filled in.</p>
+        <p class="ccb-intro">A pop-up holds your email tool's form. When someone clicks your Buy button, they sign up here first, then go to a checkout that is already filled in. Your Buy buttons stay as they are.</p>
         <hr class="wp-header-end">
         <?php $this->notice(); ?>
         <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" id="cpccb-popup-form">
@@ -534,6 +550,7 @@ class CPCCB_Popups
                     <section class="ccb-panel">
                         <h2><span class="ccb-num-badge" aria-hidden="true">1</span>Your form</h2>
                         <p style="margin:0">Paste the embed code from your email tool: Flodesk, MailerLite, Mailchimp, Brevo ("HTML" option), Kit, ActiveCampaign, AWeber, GetResponse, EmailOctopus, a form plugin's shortcode and others. If your tool gives you a header snippet and a form code, paste both.</p>
+                        <p class="ccb-small" style="margin-top:6px"><strong>Turn off double opt-in</strong> (the "please confirm your email" step) on the form in your email tool. With it on, people who leave the checkout only join your list after clicking the confirmation email, so your cart-abandon emails miss most of them.</p>
                         <textarea id="ccb-code" aria-label="Form embed code" name="<?php echo esc_attr($field('code')); ?>" rows="8" class="ccb-input" style="margin-top:10px"><?php echo esc_textarea($p['code']); ?></textarea>
                         <div id="ccb-code-warn" class="notice notice-warning inline" style="display:none;margin:8px 0 0"><p></p></div>
                         <div class="ccb-note-box">
@@ -549,19 +566,93 @@ class CPCCB_Popups
                         </details>
                     </section>
 
+                    <?php
+                    $attach = (string) $p['attach_url'];
+                    $attach_key = function ($u) { $h = strtolower((string) wp_parse_url((string) $u, PHP_URL_HOST)); return $h . '/' . trim((string) wp_parse_url((string) $u, PHP_URL_PATH), '/'); };
+                    $choices = [];
+                    foreach (CPCCB_Admin_Screens::found_checkout_links(25) as $f) {
+                        $choices[$f['url']] = preg_replace('#^https://#', '', $f['url']) . ' (found on ' . (int) $f['pages'] . ' ' . ((int) $f['pages'] === 1 ? 'page' : 'pages') . ')';
+                    }
+                    $home_host = strtolower((string) wp_parse_url(home_url('/'), PHP_URL_HOST));
+                    foreach ($products as $prod) {
+                        $u = (string) ($prod['url'] ?? '');
+                        if ($u === '' || strtolower((string) wp_parse_url($u, PHP_URL_HOST)) === $home_host) continue;
+                        $dup = false;
+                        foreach (array_keys($choices) as $c) { if ($attach_key($c) === $attach_key($u)) { $dup = true; break; } }
+                        if (!$dup) $choices[$u] = preg_replace('#^https?://#', '', $u) . ' (saved product)';
+                    }
+                    // WooCommerce: every Add to basket button, or one product's.
+                    $woo_choices = [];
+                    $woo_all = 0;
+                    if ($woo) {
+                        $woo_all = class_exists('CPCCB_Woo_Stats') ? (int) CPCCB_Woo_Stats::opts()['woo_popup'] : 0;
+                        $woo_choices['woo:all'] = 'WooCommerce: every Add to basket button';
+                        $woo_ids = get_posts(['post_type' => 'product', 'post_status' => 'publish', 'numberposts' => 200, 'orderby' => 'title', 'order' => 'ASC', 'fields' => 'ids']);
+                        foreach ($woo_ids as $wid) {
+                            $woo_choices['woo:' . (int) $wid] = 'WooCommerce: Add to basket for ' . wp_strip_all_tags(get_the_title((int) $wid));
+                        }
+                    }
+                    $choice = '';
+                    if ((string) $p['attach_woo'] !== '') {
+                        $choice = 'woo:' . (string) $p['attach_woo'];
+                    } elseif ($id && $woo_all === (int) $id) {
+                        $choice = 'woo:all';
+                    } elseif ($attach !== '') {
+                        $choice = 'other';
+                        foreach (array_keys($choices) as $c) { if ($attach_key($c) === $attach_key($attach)) { $choice = $c; break; } }
+                    } elseif (!$id && count($choices) === 1 && !$woo_choices) {
+                        $choice = (string) array_key_first($choices);
+                    } elseif (!$id && !$choices && $woo && !$woo_all) {
+                        $choice = 'woo:all';
+                    }
+                    ?>
                     <section class="ccb-panel">
-                        <h2><span class="ccb-num-badge" aria-hidden="true">2</span>Where it leads</h2>
-                        <p style="margin:0">After they sign up, the buyer goes to this product's checkout, filled in. No redirect to set in your email tool.</p>
-                        <?php if ($products) : ?>
-                            <label class="ccb-label" for="ccb-product">Product</label>
-                            <select id="ccb-product" class="ccb-input" name="<?php echo esc_attr($field('product_id')); ?>">
-                                <?php foreach ($products as $pid => $prod) : ?>
-                                    <option value="<?php echo (int) $pid; ?>" <?php selected((int) $p['product_id'], (int) $pid); ?>><?php echo esc_html($prod['name'] . ' (' . preg_replace('#^https?://#', '', home_url('/cpccb/' . $pid)) . ')'); ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                        <?php else : ?>
-                            <p class="ccb-small">Add a product to your checkout links on the <a href="<?php echo esc_url(admin_url('admin.php?page=cart-conversion-boost#links')); ?>">Settings page</a> first.</p>
-                        <?php endif; ?>
+                        <h2><span class="ccb-num-badge" aria-hidden="true">2</span>Which Buy buttons open it</h2>
+                        <p style="margin:0"><?php echo $woo ? 'Pick the Add to basket buttons, or the ThriveCart product page your Buy buttons link to.' : 'Pick the ThriveCart product page your Buy buttons link to.'; ?> They then open this pop-up first, and your buttons stay as they are.</p>
+                        <label class="ccb-label" for="ccb-attach">Show this pop-up when someone clicks a link to</label>
+                        <select id="ccb-attach" class="ccb-input" style="max-width:none;width:100%" name="<?php echo esc_attr($field('attach_choice')); ?>">
+                            <option value="" <?php selected($choice, ''); ?>>No page: only buttons I link to this pop-up</option>
+                            <?php foreach ($woo_choices as $u => $label) : ?>
+                                <option value="<?php echo esc_attr($u); ?>" <?php selected($choice, $u); ?>><?php echo esc_html($label); ?></option>
+                            <?php endforeach; ?>
+                            <?php foreach ($choices as $u => $label) : ?>
+                                <option value="<?php echo esc_attr($u); ?>" <?php selected($choice, $u); ?>><?php echo esc_html($label); ?></option>
+                            <?php endforeach; ?>
+                            <option value="other" <?php selected($choice, 'other'); ?>>A different address</option>
+                        </select>
+                        <div id="ccb-attach-other" style="margin-top:8px"<?php echo $choice === 'other' ? '' : ' hidden'; ?>>
+                            <label class="ccb-label" for="ccb-attach-url" style="margin-top:0">ThriveCart product page</label>
+                            <input type="url" id="ccb-attach-url" class="ccb-input" name="<?php echo esc_attr($field('attach_other')); ?>" value="<?php echo esc_attr($choice === 'other' ? $attach : ''); ?>" placeholder="https://yourname.thrivecart.com/your-product/">
+                        </div>
+                        <p class="ccb-small" id="ccb-dest-note"<?php echo ($choice === '' || strpos($choice, 'woo:') === 0) ? ' hidden' : ''; ?>>After they sign up, the buyer goes to the page they clicked, filled in. No redirect to set in your email tool. Visitors you already know go straight there.</p>
+                        <p class="ccb-small" id="ccb-woo-note"<?php echo strpos($choice, 'woo:') === 0 ? '' : ' hidden'; ?>>After they sign up, the product goes into their basket as usual, and the checkout is filled in. No redirect to set in your email tool. Visitors you already know go straight to their basket.<?php echo self::IS_PRO ? ' A product picked on its own pop-up uses that one instead.' : ''; ?></p>
+                        <div id="ccb-dest"<?php echo $choice === '' ? '' : ' hidden'; ?>>
+                            <?php if ($products) : ?>
+                                <label class="ccb-label" for="ccb-product">After they sign up, the buyer goes to</label>
+                                <select id="ccb-product" class="ccb-input" name="<?php echo esc_attr($field('product_id')); ?>">
+                                    <?php foreach ($products as $pid => $prod) : ?>
+                                        <option value="<?php echo (int) $pid; ?>" <?php selected((int) $p['product_id'], (int) $pid); ?>><?php echo esc_html($prod['name'] . ' (' . preg_replace('#^https?://#', '', home_url('/cpccb/' . $pid)) . ')'); ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            <?php else : ?>
+                                <p class="ccb-small">Pick a page above. Or, to use the link in step 3 only, add a product on the <a href="<?php echo esc_url(admin_url('admin.php?page=cart-conversion-boost#links')); ?>">Settings page</a> so the pop-up knows where to send buyers.</p>
+                            <?php endif; ?>
+                        </div>
+                        <script>
+                        (function () {
+                            var sel = document.getElementById('ccb-attach');
+                            if (!sel) return;
+                            var other = document.getElementById('ccb-attach-other'), dest = document.getElementById('ccb-dest'), note = document.getElementById('ccb-dest-note'), wnote = document.getElementById('ccb-woo-note');
+                            function show() {
+                                var v = sel.value, w = v.indexOf('woo:') === 0;
+                                other.hidden = v !== 'other';
+                                dest.hidden = v !== '';
+                                note.hidden = v === '' || w;
+                                wnote.hidden = !w;
+                            }
+                            sel.addEventListener('change', show);
+                        })();
+                        </script>
                         <details>
                             <summary>Using BirdSend, AWeber or GetResponse?</summary>
                             <p>BirdSend: set its Post-Submit redirect to this product's CCB URL, so BirdSend can show its captcha if it asks for one. AWeber forms are sent as normal too, so AWeber can show its captcha if it asks for one; Cart Conversion Boost sets their redirect for you. GetResponse forms work as they come: paste in both parts of GetResponse's code (the Web Connect snippet and the form code).</p>
@@ -569,11 +660,20 @@ class CPCCB_Popups
                     </section>
 
                     <section class="ccb-panel">
-                        <h2><span class="ccb-num-badge" aria-hidden="true">3</span>Put it on your Buy button</h2>
+                        <?php $attached = (string) $p['attach_url'] !== '' || strpos($choice, 'woo:') === 0; ?>
+                        <h2><span class="ccb-num-badge" aria-hidden="true">3</span><?php echo $attached ? 'Other buttons (optional)' : 'Put it on your Buy button'; ?></h2>
                         <?php if ($id) :
                             $link = '#ccb-popup-' . (int) $id;
                             $code = '[ccb_buy_button popup="' . (int) $id . '" text="Buy Now"]'; ?>
-                            <p style="margin:0">Use this as the link of any Buy button, in any page builder.<?php echo $woo ? ' On a WooCommerce shop, choose it under Settings, WooCommerce instead.' : ''; ?></p>
+                            <p style="margin:0"><?php
+                                if (strpos($choice, 'woo:') === 0) {
+                                    echo 'Nothing to change: those Add to basket buttons already open this pop-up. To open it from any other button too, use this link or shortcode, in any page builder.';
+                                } elseif ((string) $p['attach_url'] !== '') {
+                                    echo 'Nothing to change: links to ' . esc_html(preg_replace('#^https?://#', '', (string) $p['attach_url'])) . ' already open this pop-up. To open it from any other button too, use this link or shortcode, in any page builder.';
+                                } else {
+                                    echo 'Use this as the link of any Buy button, in any page builder.' . ($woo ? ' For Add to basket buttons, pick them in step 2 instead.' : '');
+                                }
+                            ?></p>
                             <div class="ccb-pop-use-row" style="margin-top:12px">
                                 <code><?php echo esc_html($link); ?></code><button type="button" class="ccb-btn-2" data-ccb-copy="<?php echo esc_attr($link); ?>">Copy link</button>
                                 <code><?php echo esc_html($code); ?></code><button type="button" class="ccb-btn-2" data-ccb-copy="<?php echo esc_attr($code); ?>">Copy shortcode</button>
@@ -757,6 +857,8 @@ class CPCCB_Popups
             'note_on' => !empty($in['note_on']),
             'note' => sanitize_text_field($in['note'] ?? ''),
             'css_class' => sanitize_text_field($in['css_class'] ?? ''),
+            'attach_url' => self::clean_attach($in),
+            'attach_woo' => self::clean_attach_woo($in),
         ];
         if (self::needs_page_load($code)) {
             $p['load_with_page'] = true;
@@ -766,11 +868,60 @@ class CPCCB_Popups
             $id = $d['next_id'];
             $d['next_id'] = $id + 1; // numbers are permanent and never handed out twice
         }
+        // One pop-up per product: picking a product here takes it from any other pop-up.
+        if ($p['attach_woo'] !== '') {
+            foreach ($d['items'] as $other => $op) {
+                if ((int) $other !== $id && is_array($op) && (string) ($op['attach_woo'] ?? '') === $p['attach_woo']) {
+                    $d['items'][$other]['attach_woo'] = '';
+                }
+            }
+        }
         $d['items'][$id] = $p;
         update_option(self::OPTION, $d, false);
+        if (class_exists('CPCCB_Woo_Stats') && isset($in['attach_choice'])) {
+            CPCCB_Woo_Stats::set_all_popup($id, trim((string) $in['attach_choice']) === 'woo:all');
+        }
 
         wp_safe_redirect($this->admin_url_for(['edit' => $id, 'cpccb_msg' => $msg]));
         exit;
+    }
+
+    /** The checkout page a pop-up opens on: a picked address, or one typed in. Web addresses only, not this site. */
+    private static function clean_attach(array $in): string
+    {
+        $choice = trim((string) ($in['attach_choice'] ?? ''));
+        if (strpos($choice, 'woo:') === 0) {
+            return '';
+        }
+        $url = $choice === 'other' ? trim((string) ($in['attach_other'] ?? '')) : $choice;
+        if ($url === '') {
+            return '';
+        }
+        if (!preg_match('#^https?://#i', $url)) {
+            $url = 'https://' . $url;
+        }
+        $url = esc_url_raw($url, ['http', 'https']);
+        $host = strtolower((string) wp_parse_url($url, PHP_URL_HOST));
+        if ($host === '' || $host === strtolower((string) wp_parse_url(home_url('/'), PHP_URL_HOST))) {
+            return '';
+        }
+        return $url;
+    }
+
+    /** The WooCommerce product a pop-up opens on ("woo:123"), as its number; "" for none. */
+    private static function clean_attach_woo(array $in): string
+    {
+        $choice = trim((string) ($in['attach_choice'] ?? ''));
+        if (!preg_match('/^woo:(\d+)$/', $choice, $m) || !class_exists('WooCommerce')) {
+            return '';
+        }
+        return get_post_type((int) $m[1]) === 'product' ? (string) (int) $m[1] : '';
+    }
+
+    /** host/path of an address, the way pop-ups match links (no query, no trailing slash). */
+    public static function attach_key(string $url): string
+    {
+        return strtolower((string) wp_parse_url($url, PHP_URL_HOST)) . '/' . trim((string) wp_parse_url($url, PHP_URL_PATH), '/');
     }
 
     public function handle_delete(): void

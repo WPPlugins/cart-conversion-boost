@@ -805,10 +805,12 @@
             read: function (form) { return readAnyForm(form); },
             fill: function (form, id) { fillForm(form, id); },
             silentForm: function (form) { return silentElementorForm(form); },
-            rejected: function (form) { return !!form.querySelector('.elementor-message-danger, .elementor-error'); },
+            rejected: function (form) { return form.getAttribute('data-cpccb-refused') !== '1' && !!form.querySelector('.elementor-message-danger, .elementor-error'); },
+            refused: function (form) { return form.getAttribute('data-cpccb-refused') === '1'; },
             needsVisitor: function () { return false; },
             // Elementor attaches its own submit handler as the popup is built: wait for it, then submit.
             submit: function (form, run) {
+                elementorWatchRefusal(form);
                 var tries = 0;
                 var send = function () {
                     if (run.settled()) return;
@@ -870,8 +872,96 @@
         try { console.log.apply(console, ['[Cart Conversion Boost]'].concat([].slice.call(arguments))); } catch (e) {}
     }
 
+    var tcPending = null; // {id, until}: a sign-up just happened on this page
+    try {
+        if (window.navigation && window.navigation.addEventListener) {
+            window.navigation.addEventListener('navigate', function (e) {
+                if (!tcPending || Date.now() > tcPending.until || !e.cancelable || !e.destination) return;
+                if (e.navigationType === 'traverse' || e.downloadRequest) return;
+                var url = String(e.destination.url || '');
+                if (!url || !isCheckoutUrl(url) || /passthrough(\[|%5B)customer_email/i.test(url)) return;
+                var id = tcPending.id;
+                tcPending = null;
+                e.preventDefault();
+                ccbDebug('a form sent the visitor straight to the checkout: name and email added');
+                window.location.href = appendParams(url, toThriveCartParams(id));
+            });
+        }
+    } catch (err) {}
+
+    /* AWeber keeps the page to show after sign-up in hidden fields of the form itself
+       ('redirect', and 'meta_redirect_onlist' for people already on the list). When one of them
+       is a ThriveCart checkout, add the name and email to it as the form is sent, so the
+       checkout opens filled in with no Cart Conversion Boost URL. */
+    var REDIRECT_FIELDS = ['redirect', 'meta_redirect_onlist'];
+    function redirectFieldsToCheckout(form, id) {
+        for (var i = 0; i < REDIRECT_FIELDS.length; i++) {
+            var el = form.querySelector('input[type="hidden"][name="' + REDIRECT_FIELDS[i] + '"]');
+            if (!el) continue;
+            var to = String(el.value || '');
+            if (!to || !isCheckoutUrl(to)) continue;
+            to = to.replace(/([?&])passthrough(\[|%5B)customer_(email|name|firstname|lastname)(\]|%5D)=[^&#]*/gi, '$1').replace(/[?&]+(#|$)/, '$1').replace(/\?&+/, '?').replace(/&{2,}/g, '&');
+            el.value = appendParams(to, toThriveCartParams(id));
+            ccbDebug('form goes straight to the checkout (' + REDIRECT_FIELDS[i] + '): name and email added');
+        }
+    }
+
+    /* BirdSend sends a form to its own server and, when the form is set to redirect, the server
+       does the redirect, out of reach of any page script. Set to show a message instead, BirdSend
+       sends the form in the background and puts its message on the page (class bs-message).
+       If that message holds a link to a ThriveCart checkout, go there straight away, filled in. */
+    try {
+        if (window.MutationObserver && document.documentElement) {
+            new MutationObserver(function (list) {
+                if (!tcPending || Date.now() > tcPending.until) return;
+                for (var i = 0; i < list.length; i++) {
+                    var added = list[i].addedNodes;
+                    for (var j = 0; j < added.length; j++) {
+                        var n = added[j];
+                        if (!n || n.nodeType !== 1) continue;
+                        var msg = (n.classList && n.classList.contains('bs-message')) ? n : (n.querySelector ? n.querySelector('.bs-message') : null);
+                        if (!msg) continue;
+                        var links = msg.querySelectorAll('a[href]');
+                        for (var k = 0; k < links.length; k++) {
+                            var href = links[k].getAttribute('href') || '';
+                            if (!isCheckoutUrl(href)) continue;
+                            var id = tcPending.id; tcPending = null;
+                            ccbDebug('BirdSend message links to the checkout: going there, filled in');
+                            window.location.href = /passthrough(\[|%5B)customer_email/i.test(href) ? href : appendParams(href, toThriveCartParams(id));
+                            return;
+                        }
+                    }
+                }
+            }).observe(document.documentElement, { childList: true, subtree: true });
+        }
+    } catch (err) {}
+
+    function thriveTargetToCheckout(form, id) {
+        var el = form.querySelector('input[name="_back_url"]');
+        var to = el ? String(el.value || '') : '';
+        if (!to || !isCheckoutUrl(to)) return;
+        to = to.replace(/([?&])passthrough(\[|%5B)customer_(email|name|firstname|lastname)(\]|%5D)=[^&#]*/gi, '$1').replace(/[?&]+(#|$)/, '$1').replace(/\?&+/, '?').replace(/&{2,}/g, '&');
+        el.value = appendParams(to, toThriveCartParams(id));
+        ccbDebug('Thrive form goes straight to the checkout: name and email added');
+    }
+
+    function kitStayInPopup(form) {
+        try {
+            if (!form.closest || !form.closest('.ccb-pop') || !form.hasAttribute('data-sv-form')) return;
+            var kf = window.__sv_forms || [];
+            for (var k = 0; k < kf.length; k++) {
+                var as = kf[k] && kf[k].element === form && kf[k].settings ? kf[k].settings.after_subscribe : null;
+                if (as && as.action === 'redirect') {
+                    as.action = 'message';
+                    ccbDebug('Kit form in a pop-up: shows its message, the pop-up sends the buyer on');
+                }
+            }
+        } catch (e) {}
+    }
+
     function capture(form) {
         if (!form || !form.querySelector) return;
+        kitStayInPopup(form);
         var adapter = adapterFor(form);
         var id = adapter.read(form);
         ccbDebug('form submitted, adapter: ' + adapter.id + (id && id.email ? ', details read' : ', no email found'));
@@ -884,8 +974,14 @@
         saveToSession(id);
         if (opensNewTab(form)) saveHandoff(id);
         current = id;
+        if (adapter.id === 'thrive') thriveTargetToCheckout(form, id);
+        tcPending = { id: id, until: Date.now() + 30000 };
+        redirectFieldsToCheckout(form, id);
         if (adapter.id === 'thrive' && !silentBusy) {
             thriveWatchRefusal(form, function () { thriveCarryOn(form); });
+        }
+        if (adapter.id === 'elementor' && !silentBusy) {
+            elementorWatchRefusal(form, function () { elementorCarryOn(form); });
         }
         if (linksOn) {
             injectAll(document, id);
@@ -993,6 +1089,54 @@
         if (!to || isEmpty(current) || !silentIsCheckout(to)) return false;
         to = isCheckoutUrl(to) ? appendParams(to, toThriveCartParams(current)) : appendParams(to, toCpccbParams(current));
         ccbDebug('the email tool refused the sign-up: going on to the checkout');
+        window.location.href = to;
+        return true;
+    }
+
+    /* Elementor sends its forms with jQuery. A reply with success:false whose errors name none
+       of the form's own fields (Akismet, an email-tool action that failed) means the server
+       refused the sign-up; errors on a field (a mistyped email) are for the visitor to fix. */
+    function elementorWatchRefusal(form, onRefused) {
+        var $ = window.jQuery;
+        if (!$ || !form || !form.setAttribute) return;
+        form.removeAttribute('data-cpccb-refused');
+        var idEl = form.querySelector('input[name="form_id"]');
+        var formId = idEl ? String(idEl.value || '') : '';
+        var fields = {};
+        var ins = form.querySelectorAll('[name^="form_fields["]');
+        for (var i = 0; i < ins.length; i++) {
+            var m = String(ins[i].getAttribute('name') || '').match(/^form_fields\[([^\]]+)\]/);
+            if (m) fields[m[1]] = true;
+        }
+        var done = false;
+        var handler = function (e, xhr, opts) {
+            if (done) return;
+            var sent = opts && opts.data;
+            try {
+                var fid = sent && typeof sent.get === 'function' ? sent.get('form_id') : (String(sent || '').match(/(?:^|&)form_id=([^&]*)/) || [])[1];
+                if (formId && fid && String(fid) !== formId) return;
+            } catch (err) {}
+            var j = null;
+            try { j = JSON.parse(xhr && typeof xhr.responseText === 'string' ? xhr.responseText : ''); } catch (err) { return; }
+            if (!j || j.success !== false || !j.data) return;
+            var errs = j.data.errors && typeof j.data.errors === 'object' ? j.data.errors : {};
+            for (var k in errs) { if (Object.prototype.hasOwnProperty.call(errs, k) && fields[k]) return; }
+            done = true;
+            form.setAttribute('data-cpccb-refused', '1');
+            ccbDebug('the form refused the sign-up: ' + String(j.data.message || '').replace(/<[^>]*>/g, ' ').slice(0, 160));
+            if (onRefused) onRefused();
+        };
+        try { $(document).on('ajaxComplete', handler); } catch (e) { return; }
+        setTimeout(function () { try { $(document).off('ajaxComplete', handler); } catch (e) {} }, (parseInt(cfg.silent_timeout, 10) || 12000) + 3000);
+    }
+
+    /* Where a refused Elementor form would have sent the visitor: on there, with their
+       details, when it is a checkout we pre-fill. True if sent on. */
+    function elementorCarryOn(form) {
+        var to = form.getAttribute('data-cpccb-redirect') || '';
+        if (!to || isEmpty(current) || !silentIsCheckout(to)) return false;
+        to = isCheckoutUrl(to) ? appendParams(to, toThriveCartParams(current)) : appendParams(to, toCpccbParams(current));
+        ccbDebug('the form refused the sign-up: going on to the checkout');
         window.location.href = to;
         return true;
     }
@@ -1339,7 +1483,8 @@
         // Refused outright by the tool: showing the form again would fail the same way.
         function carryOn() {
             if (settled) return;
-            if (kind !== 'thrive' || !thriveCarryOn(form)) { giveUp(); return; }
+            var sent = kind === 'thrive' ? thriveCarryOn(form) : (kind === 'elementor' ? elementorCarryOn(form) : false);
+            if (!sent) { giveUp(); return; }
             settled = true;
             stopWatching();
         }
@@ -1754,9 +1899,54 @@
 
     function ccbPop(id) { return id ? document.getElementById('ccb-popup-' + id) : null; }
 
+    /* host/path of an address, the way pop-ups match links (no query, no trailing slash). */
+    function ccbAttachKey(href) {
+        try {
+            var a = document.createElement('a');
+            a.href = href;
+            return a.hostname.toLowerCase() + '/' + a.pathname.replace(/^\/+|\/+$/g, '');
+        } catch (e) { return ''; }
+    }
+
+    /* Drop any name and email already added to a checkout address, so the details from the
+       sign-up that just happened are the ones that go. */
+    function ccbStripDetails(url) {
+        return String(url || '').replace(/([?&])passthrough(\[|%5B)customer_(email|name|firstname|lastname)(\]|%5D)=[^&#]*/gi, '$1').replace(/[?&]+(#|$)/, '$1').replace(/\?&+/, '?').replace(/&{2,}/g, '&');
+    }
+
+    /* Where a pop-up sends the buyer, with their details: a checkout on another website gets
+       ThriveCart's fields, a Cart Conversion Boost URL on this site gets ours. */
+    function ccbWithDetails(url) {
+        if (isEmpty(current)) return url;
+        var a = document.createElement('a');
+        a.href = url;
+        if (a.hostname && a.hostname.toLowerCase() !== window.location.hostname.toLowerCase()) {
+            return appendParams(ccbStripDetails(url), toThriveCartParams(current));
+        }
+        return appendParams(url, toCpccbParams(current));
+    }
+
+    /* A link to a checkout page that a pop-up is set to open on. The pop-up remembers the
+       link, so the buyer goes on to exactly that page after signing up. */
+    function ccbAttachedId(el) {
+        var a = el && el.closest ? el.closest('a[href]') : null;
+        if (!a || safeClosest(a, '.ccb-pop')) return 0;
+        var href = a.getAttribute('href') || '';
+        if (!/^(https?:)?\/\//i.test(href)) return 0;
+        var key = ccbAttachKey(a.href);
+        var pops = document.querySelectorAll('.ccb-pop[data-ccb-attach]');
+        for (var i = 0; i < pops.length; i++) {
+            if (pops[i].getAttribute('data-ccb-attach') === key) {
+                pops[i].setAttribute('data-ccb-url', a.href);
+                return parseInt(pops[i].getAttribute('data-ccb-popup'), 10) || 0;
+            }
+        }
+        return 0;
+    }
+
     function ccbLinkId(el) {
         var a = el && el.closest ? el.closest('a[href*="#ccb-popup-"]') : null;
-        if (!a) return 0;
+        if (!a) return ccbAttachedId(el);
         var m = (a.getAttribute('href') || '').match(/#ccb-popup-(\d+)/);
         return m ? parseInt(m[1], 10) : 0;
     }
@@ -2114,8 +2304,7 @@
         if (!url) return;
         ccbGoing = true;
         ccbGoingNote(pop);
-        if (!isEmpty(current)) url = appendParams(url, toCpccbParams(current));
-        window.location.href = url;
+        window.location.href = ccbWithDetails(url);
     }
 
     /* Send adapters: how a plain HTML form in the pop-up is sent, by the email tool it posts to.
@@ -2145,6 +2334,7 @@
        on: 'window' or 'document' for a browser event, 'jquery' for a jQuery event on the document. */
     var SUCCESS_SIGNALS = [
         { id: 'flodesk', on: 'window', event: 'redirectThankYou' },
+        { id: 'kit', on: 'document', event: 'ckjs:submission:complete' },
         { id: 'contact-form-7', on: 'document', event: 'wpcf7mailsent' },
         { id: 'gravity-forms', on: 'jquery', event: 'gform_confirmation_loaded' },
         { id: 'fluent-forms', on: 'jquery', event: 'fluentform_submission_success' },
@@ -2285,6 +2475,15 @@
             var sel = fid ? 'script[src*="loadRecaptchaFor' + fid + '"]' : 'script[src*="recaptcha"]';
             try { return !!document.querySelector(sel); } catch (e) { return false; }
         }
+        // Kit: ready once its script (ck.5.js) has started the form, which marks it initialized.
+        if (root.matches && root.matches(KIT_FORM_SELECTOR) && root.hasAttribute('data-sv-form')) {
+            var kf = window.__sv_forms;
+            if (!kf || !kf.length) return true;
+            for (var k = 0; k < kf.length; k++) {
+                if (kf[k] && kf[k].element === root) return !kf[k].initialized;
+            }
+            return true;
+        }
         // MailerLite: ready once its own script has taken over the form's sending.
         if (root.classList.contains('ml-block-form')) {
             var mj = window.ml_jQuery;
@@ -2393,7 +2592,7 @@
             if (sender.sendMode === 'in-page') {
                 var to = pop.getAttribute('data-ccb-url') || '';
                 if (to) {
-                    if (!isEmpty(current)) to = appendParams(to, toCpccbParams(current));
+                    to = ccbWithDetails(to);
                     for (var r = 0; r < sender.redirectFields.length; r++) {
                         var box = form.querySelector('input[type="hidden"][name="' + sender.redirectFields[r] + '"]');
                         if (box) box.value = to;

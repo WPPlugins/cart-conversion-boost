@@ -5,7 +5,7 @@
  * Author: Cart Conversion Boost
  * Author URI: https://cartconversionboost.com/about/
  * Plugin URI: https://cartconversionboost.com
- * Version: 0.0.24
+ * Version: 0.0.31
  * WC requires at least: 8.3
  * WC tested up to: 11.3
  * License: GPLv2 or later

@@ -4,7 +4,7 @@ Tags: thrivecart, thrive themes, kit, convertkit, elementor
 Requires at least: 5.8
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 0.0.24
+Stable tag: 0.0.31
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Author URL: https://cartconversionboost.com/about/
@@ -29,7 +29,7 @@ The free version has every feature, for one product:
 
 NOTE: "Known customer" means your site already took their name and email.  That might be from a previous opt-in form or from them clicking a link with their name and email address in that link (often from an email you sent them).  [We will show you how to set up this email link carrying their name and email, if you don't already know.]
 
-* **One product** - one Cart Conversion Boost URL for one ThriveCart product. Its checkout can be on thrivecart.com, on your own checkout domain (for example pay.yourdomain.com), or embedded on one of your pages
+* **One product** - links to your ThriveCart product page are filled in wherever they are, and the product also gets its own Cart Conversion Boost URL if you want one. Its checkout can be on thrivecart.com, on your own checkout domain (for example pay.yourdomain.com), or embedded on one of your pages
 * **Auto-fills your Buy links** - on your pages, links to your product's ThriveCart checkout or to your Cart Conversion Boost URL get the visitor's details added automatically, so a 3-step funnel (opt-in, sales page, checkout) needs no special links
 * **Sitewide Identity Persistence** - For known customers, Sitewide Identity Persistence remembers the visitor across every page of your site for the rest of their visit, so the Buy button on any page opens a pre-filled checkout
 * **Opt-in pre-fill** - For known customers, pre-fill any of your opt-in forms with their name and email, so it's one click to continue (GetResponse forms are the exception: GetResponse seals them off, so visitors type their details)
@@ -49,7 +49,7 @@ Watch how Cart Conversion Boost works in under 2 minutes:
 ### Screenshots ###
 
 1. The plugin interface screenshot-1.jpg
-2. Paste your Cart Conversion Boost URL into your ThriveThemes optin form as the "Target URL".  Make sure to tick/check the "Send form values" field.
+2. Your ThriveThemes opt-in form sends people to your ThriveCart product page (the "Target URL"), with "Send form values" ticked.
 3. Customer enters their name and email in the pre-sale opt-in
 4. Your ThriveCart checkout is automatically pre-filled with their name and email already, helping conversion to sale.  No repeated typing.
 
@@ -104,7 +104,7 @@ No complex setup, integrations or third-party connectors required.
 * No external dependencies (just your opt-in form and ThriveCart)
 * No tracking or analytics
 * Simple setup
-* No cookies, and nothing is stored on your server
+* No cookies of its own, and no visitor data is sent to us
 * GDPR-friendly approach
 
 ### Use Cases ###
@@ -145,7 +145,7 @@ The Buy button pop-up will be shown (pre-filled where possible) if:
 * the form has a tick box (for example a consent box), a captcha, a drop-down, or a required field that cannot be filled from the visitor's name and email - the plugin never answers these for a visitor
 * Thrive Themes, Kit or Elementor rejects a value, or the hidden submit has not gone through after 12 seconds
 
-**Important:** the pop-up form's Target URL (Thrive), redirect address (Kit) or Redirect (Elementor) must be your Cart Conversion Boost URL, or the cart will not be pre-filled. The "Buy" Button Pop-up does this for you.
+**Important:** the pop-up form's Target URL (Thrive), redirect address (Kit) or Redirect (Elementor) must lead to your ThriveCart product page (or its Cart Conversion Boost URL), or the cart will not be pre-filled. The "Buy" Button Pop-up does this for you.
 
 Kit pop-up forms that open on a timer, on scroll or on exit are shown as normal, as are Thrive Leads boxes that open on exit. You can switch the feature off on the settings page.
 
@@ -160,27 +160,28 @@ See the installation video at https://cartconversionboost.com/how-to-use-cart-co
 1. Install via the WordPress plugin repository.
 2. Activate the plugin through the **Plugins** screen in WordPress.
 3. Navigate to the Cart Conversion Boost plugin settings page in your admin dashboard.
-4. Add your product's ThriveCart Checkout URL (see below) and save. Copy your Cart Conversion Boost URL (it looks like yoursite.com/cpccb/0).
-5. Set your opt-in form to send visitors to your Cart Conversion Boost URL after they opt in:
+4. Save your ThriveCart product page (see below). If your pages already link to it, the settings page shows it: click "Use this". Your Buy buttons then work as they are.
+5. In your email tool, turn off double opt-in (the "please confirm your email" step) on every form you use with Cart Conversion Boost. With it on, a buyer who leaves the checkout is not on your list until they click the confirmation email, so your cart-abandon emails never reach most of them. In MailerLite it is the Double opt-in switch on the form's page.
+6. Point your opt-in forms at your ThriveCart product page, if they don't already:
 
 MAKE SURE that form values (name and email) are sent from the opt-in form to the next page.
 
-**Thrive Themes:** click your opt-in form - "After successful submission" - "Redirect to Custom URL" - paste your Cart Conversion Boost URL as the Target URL, and tick / check "Send form values".
+**Thrive Themes:** click your opt-in form - "After successful submission" - "Redirect to Custom URL" - paste your ThriveCart product page as the Target URL, and tick / check "Send form values".
 
-**Kit form (embedded, or the Kit plugin's Form block):** in Kit, open your form - Settings - "After subscribing" - choose "Redirect to an external page" - and paste your Cart Conversion Boost URL.
+**Kit form (embedded, or the Kit plugin's Form block):** in Kit, open your form - Settings - "After subscribing" - choose "Redirect to an external page" - and paste your ThriveCart product page.
 
-**Kit plugin Form Builder block:** set the block's "Redirect" setting to your Cart Conversion Boost URL.
+**Kit plugin Form Builder block:** set the block's "Redirect" setting to your ThriveCart product page.
 
-**Elementor Pro form:** in the form's Actions After Submit, add Redirect and paste your Cart Conversion Boost URL. The name and email are added automatically.
+**Elementor Pro form:** in the form's Actions After Submit, add Redirect and paste your ThriveCart product page. The name and email are added automatically.
 
-**Other opt-in forms on your page** (Flodesk, BirdSend, MailerLite, Mailchimp, ActiveCampaign, AWeber, GetResponse, Brevo, HubSpot, Contact Form 7, WPForms, Fluent Forms, Gravity Forms, Divi and others): set the form to send people to your Cart Conversion Boost URL after they sign up. Flodesk: in the form's settings choose On success > Redirect and paste your Cart Conversion Boost URL. BirdSend: install BirdSend's WordPress plugin and connect it, put the form on your page with its shortcode (for example [birdsend form=123]), and in the form's Post-Submit choose a redirect and paste your Cart Conversion Boost URL. In the form's Display Trigger, untick "Don't show if submitted in the last 30 days", or people who have already signed up will not see the form. MailerLite: use the JavaScript embed, turn off reCAPTCHA on the form (MailerLite switches it on for new forms) and add a Name field (new MailerLite forms ask for an email only). ActiveCampaign: set On Submit to Open URL with your Cart Conversion Boost URL. AWeber: set the form's Thank You page to a custom page with your Cart Conversion Boost URL. GetResponse: see "Using GetResponse?" below. The plugin finds the name and email boxes by their labels, so keep labels such as "First name" and "Email". Forms shown inside an iframe (for example Typeform, Jotform or Google Forms) cannot be read by any plugin on your page, so they are not supported. Mailchimp's standard embed code opens a new tab - that works too: the name and email are passed across to the new tab. ConvertBox: redirect to your Cart Conversion Boost URL with the form fields passed in the URL as email and name.
+**Other opt-in forms on your page** (Flodesk, BirdSend, MailerLite, Mailchimp, ActiveCampaign, AWeber, GetResponse, Brevo, HubSpot, Contact Form 7, WPForms, Fluent Forms, Gravity Forms, Divi and others): set the form to send people to your ThriveCart product page after they sign up, then test it once. If the checkout opens without the name and email, use your Cart Conversion Boost URL instead (see below). Flodesk: in the form's settings choose On success > Redirect and paste your ThriveCart product page. BirdSend: install BirdSend's WordPress plugin and connect it, put the form on your page with its shortcode (for example [birdsend form=123]), and in the form's Post-Submit choose to show a message, with a link to your ThriveCart product page in it (for example "Taking you to the checkout"): the plugin sees the link appear and takes the buyer there, filled in. BirdSend's own redirect happens on BirdSend's server, where no page script can add the name and email, so if you prefer a redirect, use your Cart Conversion Boost URL. In the form's Display Trigger, untick "Don't show if submitted in the last 30 days", or people who have already signed up will not see the form. MailerLite: use the JavaScript embed, turn off reCAPTCHA on the form (MailerLite switches it on for new forms) and add a Name field (new MailerLite forms ask for an email only). ActiveCampaign: set On Submit to Open URL with your ThriveCart product page. AWeber: set the form's Thank You page to a custom page with your ThriveCart product page; the plugin adds the name and email to it as the form is sent. GetResponse: see "Using GetResponse?" below. The plugin finds the name and email boxes by their labels, so keep labels such as "First name" and "Email". Forms shown inside an iframe (for example Typeform, Jotform or Google Forms) cannot be read by any plugin on your page, so they are not supported. Mailchimp's standard embed code opens a new tab - that works too: the name and email are passed across to the new tab. ConvertBox: redirect to your Cart Conversion Boost URL with the form fields passed in the URL as email and name.
 
 **3-step funnel (squeeze lead magnet opt-in, then sales page, then checkout):**
 
 Send the squeeze page opt-in to your sales page and include form values (Thrive: tick "Send form values"; Kit: redirect to your sales page, or show Kit's success message on the same page).
-When someone clicks on your sales page Buy button, if you want to put them into a separate email list for cart abandonment, different from your squeeze opt-in list (this is wise), then add a pop-up opt-in form to that Buy button (use the Cart Conversion Boost Buy button pop-up, or your own pop-up builder like Thrive or Elementor etc).  This opt-in form needs to send to your Cart Conversion Boost URL and include form values.
+When someone clicks on your sales page Buy button, if you want to put them into a separate email list for cart abandonment, different from your squeeze opt-in list (this is wise), then add a pop-up opt-in form to that Buy button (use the Cart Conversion Boost Buy button pop-up, or your own pop-up builder like Thrive or Elementor etc).  This opt-in form needs to send to your ThriveCart product page and include form values.
 
-If you don't want to set up a separate email list for cart abandonment, and only use the email list from your squeeze opt-in, then this sales page Buy button can either link directly to your ThriveCart product URL or to your Cart Conversion Boost URL.  The visitor's name and email are added automatically, and the ThriveCart checkout gets pre-filled with their name and email.
+If you don't want to set up a separate email list for cart abandonment, and only use the email list from your squeeze opt-in, then this sales page Buy button links to your ThriveCart product page, as it does now.  The visitor's name and email are added automatically, and the ThriveCart checkout gets pre-filled with their name and email.
 
 **What to save as your product's ThriveCart Checkout URL:**
 
@@ -190,7 +191,11 @@ The Checkout URL is the address of the page where your buyer pays. It is one of 
 * **Your own checkout domain (a subdomain):** if your ThriveCart checkout runs on your own domain, the product's address there, for example https://pay.yourdomain.com/your-product/
 * **An embedded checkout:** if the ThriveCart cart is embedded on one of your own pages, the address of that page, for example https://yourdomain.com/checkout/
 
-Then use it the same way for all three: save the product, copy its Cart Conversion Boost URL, and use that URL wherever you send the buyer to the cart. An opt-in that sends the buyer to the cart must always use the Cart Conversion Boost URL as its Target URL (Thrive) or redirect address (Kit) or the equivalent name in your form builder.  Otherwise the cart will not be pre-filled.
+Link your Buy buttons and opt-in forms to that address, as you would without the plugin.
+
+**Your Cart Conversion Boost URL (optional):** each saved product also gets a short address on your own site (it looks like yoursite.com/cpccb/0) that does the same job. You don't need it. It is there for page builders that can't link to another website, for a BirdSend form set to redirect, and for forms that should fill in the checkout in older browsers too. Cart Conversion Boost URLs you already use keep working.
+
+**Links in your emails:** to a page on your site, add your email tool's merge fields like this: ?tve_name=[first name]&email=[email] (ccb_first= and ccb_email= work too). Never use name=, because WordPress reserves it and shows a "page not found" error. Straight to your ThriveCart product page: ?passthrough[customer_firstname]=[first name]&passthrough[customer_email]=[email], plus &passthrough[ccb_recover]=1 in cart-abandon emails. If your email tool breaks the square brackets, write [ as %5B and ] as %5D. The Results page makes these links for you.
 
 Kit-hosted landing pages (on Kit's own domain) are not supported, because the plugin can only run on your own WordPress site. Put the Kit form on a page on your site instead.
 
@@ -326,6 +331,34 @@ A note on privacy law: UK and EU rules (PECR and the ePrivacy Directive) cover a
 
 == Changelog ==
 
+= 0.0.31 =
+* WooCommerce: choose which Add to basket buttons open a pop-up on the pop-up's own page (step 2): every Add to basket button, or one product's.
+* Kit forms inside a pop-up now always send the buyer on to the checkout or basket, even when the Kit form is set to redirect or sends a confirmation email.
+* Pop-ups: choose which Buy buttons open a pop-up by picking the ThriveCart page they link to (from the pages found on your site, or a different address). Every link to it then opens the pop-up first, and your Buy buttons stay as they are. After signing up, the buyer goes to the page they clicked, filled in.
+* Pop-ups no longer need a saved product when they open on your existing links.
+* Settings: products and their Cart Conversion Boost URLs are now optional extras, tucked away until you need them.
+
+= 0.0.29 =
+* AWeber forms whose Thank You page is your ThriveCart checkout now open it filled in, with no Cart Conversion Boost URL.
+* BirdSend: set the form to show a message with a link to your ThriveCart product page, and the buyer is taken there, filled in, with no Cart Conversion Boost URL.
+* Set-up guides now say to turn off double opt-in in your email tool, so people who leave the checkout get your cart-abandon emails.
+
+= 0.0.28 =
+* Simpler set-up: your existing Buy buttons that link to your ThriveCart product page now work as they are, with no Cart Conversion Boost URL needed.
+* Free: Settings finds the ThriveCart product pages your pages already link to. Click "Use this" and it is set up.
+* Thrive forms whose Target URL is your ThriveCart checkout now open it filled in, without a Cart Conversion Boost URL.
+* Other email tools (Kit and others) that send people straight to your ThriveCart checkout: the name and email are now added on the way, in up-to-date browsers (Chrome, Edge, Firefox and Safari from early 2026).
+* Speed plugins (WP Rocket, LiteSpeed Cache, Perfmatters, SiteGround Speed Optimizer) no longer hold back Cart Conversion Boost until the visitor's first click, so the very first click on Buy is filled in.
+
+= 0.0.27 =
+* Pop-ups: step 3 of a pop-up now says "Cart Conversion Boost Settings, WooCommerce", so it is clear the link goes to this plugin's settings, not WooCommerce's own.
+
+= 0.0.26 =
+* Pop-ups: on a WooCommerce shop, step 3 of a pop-up ("Put it on your Buy button") now links straight to Settings, WooCommerce, where you choose the pop-up for your Add to basket buttons.
+
+= 0.0.25 =
+* Elementor: if an Elementor form refuses a sign-up (for example Akismet marks it as spam, or a connected email tool fails), a form that redirects to your checkout now sends the buyer on to the filled-in checkout instead of leaving them at a form that cannot be sent. Thrive forms already did this.
+
 = 0.0.24 =
 * Pop-ups: once the sign-up has gone through, the email tool's own thank-you message (for example "Thank you for subscribing to our newsletter") is replaced by a short "One moment - taking you to..." line while the next page opens.
 * Tested with WordPress 7.2.
@@ -459,8 +492,8 @@ A note on privacy law: UK and EU rules (PECR and the ePrivacy Directive) cover a
 
 == Upgrade Notice ==
 
-= 0.0.24 =
-Your email tool's thank-you message no longer flashes up in the pop-up before the checkout opens.
+= 0.0.31 =
+Pop-ups can now open on your existing Buy buttons or Add to basket buttons: pick them on the pop-up's page, no button changes.
 
 = 0.0.21 =
 Faster Silent opt-in with EmailOctopus forms that have reCAPTCHA switched off.
